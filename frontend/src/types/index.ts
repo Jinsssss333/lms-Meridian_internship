@@ -1,0 +1,178 @@
+// All TypeScript types matching the backend schemas exactly
+
+export type LeadStatus = 'Active' | 'Archived' | 'Blacklisted' | 'Terminated' | 'Recycling';
+export type LeadType = 'paid' | 'self_sourced';
+export type LeadScoreTier = 'hot' | 'warm' | 'cold';
+export type ContactPreference = 'call' | 'whatsapp' | 'email' | 'sms';
+export type UserRole = 'Sales Head' | 'TL' | 'Sales Executive' | 'Admin' | 'Manager';
+export type CRMSyncStatus = 'pending' | 'synced' | 'failed' | 'skipped';
+export type PipelineStatus = 'raw' | 'cleaning' | 'enrichment_needed' | 'fuzzy_flagged' | 'ready' | 'assigned' | 'rejected';
+export type PipelineStage = 'New' | 'Contacted' | 'Interested' | 'Negotiating' | 'Closed Won' | 'Closed Lost';
+
+export interface User {
+  id: string;
+  first_name: string;
+  last_name: string;
+  email: string;
+  phone?: string;
+  role: UserRole;
+  is_active: boolean;
+  team_id?: string;
+  is_eligible_for_routing: boolean;
+  max_active_leads_cap: number;
+  current_active_leads: number;
+  weighted_share: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface Team {
+  id: string;
+  name: string;
+  description?: string;
+  tl_id?: string;
+  is_active: boolean;
+  team_size: number;
+  team_conversion_rate: number;
+  member_count?: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface Lead {
+  id: string;
+  first_name: string;
+  last_name?: string;
+  email?: string;
+  phone?: string;
+  deal_size?: number;
+  lead_source?: string;
+  lead_type: LeadType;
+  status: LeadStatus;
+  processing_status: PipelineStatus;
+  pipeline_stage?: PipelineStage;
+  lead_score: number;
+  lead_score_tier?: LeadScoreTier;
+  score_breakdown?: Record<string, number>;
+  contact_preference?: ContactPreference;
+  preferred_contact_window?: string;
+  consent_timestamp?: string;
+  consent_channel?: string;
+  crm_sync_status: CRMSyncStatus;
+  assigned_agent_id?: string;
+  primary_owner_id?: string;
+  secondary_collaborator_id?: string;
+  assigned_tl_id?: string;
+  age_clock?: string;
+  sla_clock?: string;
+  sla_breached: boolean;
+  age_breached: boolean;
+  paid_lead_flagged: boolean;
+  contact_lock_status: boolean;
+  contact_lock_expires_at?: string;
+  opted_out: boolean;
+  dnd_registered: boolean;
+  grace_extension_count: number;
+  utm_source?: string;
+  utm_campaign?: string;
+  tags?: string[];
+  first_touch_source?: string;
+  last_touch_source?: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface LeadActivityLog {
+  id: string;
+  lead_id: string;
+  activity_type: string;
+  performed_by_id?: string;
+  description?: string;
+  metadata?: Record<string, unknown>;
+  is_meaningful_contact: boolean;
+  created_at: string;
+}
+
+export interface FuzzyMatchReview {
+  id: string;
+  lead_id_a: string;
+  lead_id_b: string;
+  match_score: number;
+  reviewed: boolean;
+  review_action?: string;
+  created_at: string;
+}
+
+export interface DashboardStats {
+  total_leads: number;
+  new_today: number;
+  active_leads: number;
+  sla_breached_count: number;
+  age_breached_count: number;
+  hot_leads: number;
+  warm_leads: number;
+  cold_leads: number;
+  conversion_rate: number;
+  avg_lead_score: number;
+  paid_lead_flagged_count: number;
+}
+
+export interface SourcePerformance {
+  source: string;
+  total_leads: number;
+  contacted_pct: number;
+  converted_pct: number;
+  avg_lead_score: number;
+}
+
+export interface StageMetrics {
+  stage: string;
+  lead_count: number;
+  avg_time_in_stage_hours: number;
+  sla_breach_count: number;
+}
+
+export interface FunnelData {
+  stages: StageMetrics[];
+}
+
+export interface SLABreachReport {
+  lead_id: string;
+  lead_name: string;
+  stage: string;
+  agent_name?: string;
+  breached_at?: string;
+  hours_overdue: number;
+}
+
+export interface AgingReport {
+  lead_id: string;
+  lead_name: string;
+  days_since_contact: number;
+  stage: string;
+  agent_name?: string;
+}
+
+export interface AgentPerformance {
+  agent_id: string;
+  agent_name: string;
+  total_leads: number;
+  active_leads: number;
+  converted: number;
+  conversion_rate: number;
+  avg_response_time_hours: number;
+}
+
+export interface PaginatedResponse<T> {
+  total: number;
+  page: number;
+  page_size: number;
+  items: T[];
+}
+
+export interface TokenResponse {
+  access_token: string;
+  refresh_token: string;
+  token_type: string;
+  expires_in: number;
+}
