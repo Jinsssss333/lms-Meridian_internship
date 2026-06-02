@@ -214,11 +214,13 @@ export default function TopBar() {
             display: 'flex', alignItems: 'center', justifyContent: 'center',
             fontSize: 11, fontWeight: 700, color: '#fff',
           }}>
-            {user ? user.full_name.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase() : 'U'}
+            {user
+              ? `${user.first_name?.[0] ?? ''}${user.last_name?.[0] ?? ''}`.toUpperCase() || 'U'
+              : 'U'}
           </div>
           <div style={{ textAlign: 'left' }}>
             <div style={{ fontSize: 13, fontWeight: 500, color: 'var(--text-primary)', lineHeight: 1.2 }}>
-              {user?.full_name ?? 'User'}
+              {`${user?.first_name ?? ''} ${user?.last_name ?? ''}`.trim() || 'User'}
             </div>
             <div style={{ fontSize: 10, color: 'var(--text-muted)', textTransform: 'capitalize' }}>
               {user?.role?.replace('_', ' ') ?? 'Agent'}

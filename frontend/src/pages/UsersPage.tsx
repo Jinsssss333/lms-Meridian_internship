@@ -3,7 +3,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '../api/client';
 import { Plus, UserCheck, UserX, Edit2, Shield, ToggleLeft, ToggleRight } from 'lucide-react';
 import { Badge } from '../components/UI/Badge';
-import { DataTable } from '../components/UI/DataTable';
+import DataTable from '../components/UI/DataTable';
 import toast from 'react-hot-toast';
 import type { User, UserRole } from '../types';
 import type { PaginatedResponse } from '../types';
@@ -139,9 +139,9 @@ export default function UsersPage() {
       <DataTable
         columns={columns}
         data={data?.items ?? []}
-        isLoading={isLoading}
-        rowKey="id"
-        emptyMessage="No users found"
+        loading={isLoading}
+        rowKey={(u: User) => u.id}
+        emptyText="No users found"
       />
 
       {/* Create / Edit Modal */}

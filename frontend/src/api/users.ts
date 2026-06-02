@@ -1,55 +1,57 @@
-import apiClient from './client'
-import type { User, CreateUserPayload } from '../types'
+import { apiClient } from './client'
+import type { User } from '../types'
+
+export type CreateUserPayload = {
+  first_name: string;
+  last_name: string;
+  email: string;
+  role: string;
+  team_id?: string;
+  is_eligible_for_routing?: boolean;
+  max_active_leads_cap?: number;
+}
 
 export const usersApi = {
-  /** Get all users */
   getUsers: async (): Promise<User[]> => {
     const { data } = await apiClient.get<User[]>('/users')
     return data
   },
 
-  /** Get single user */
   getUser: async (id: string): Promise<User> => {
     const { data } = await apiClient.get<User>(`/users/${id}`)
     return data
   },
 
-  /** Create a new user */
   createUser: async (payload: CreateUserPayload): Promise<User> => {
     const { data } = await apiClient.post<User>('/users', payload)
     return data
   },
 
-  /** Update user */
   updateUser: async (
     id: string,
-    payload: Partial<Omit<CreateUserPayload, 'password'>> & { is_active?: boolean }
+    payload: Partial<Omit<CreateUserPayload, 'email'>> & { is_active?: boolean }
   ): Promise<User> => {
     const { data } = await apiClient.patch<User>(`/users/${id}`, payload)
     return data
   },
 
-  /** Deactivate a user */
   deactivateUser: async (id: string): Promise<User> => {
     const { data } = await apiClient.post<User>(`/users/${id}/deactivate`)
     return data
   },
 
-  /** Reactivate a user */
   reactivateUser: async (id: string): Promise<User> => {
     const { data } = await apiClient.post<User>(`/users/${id}/reactivate`)
     return data
   },
 
-  /** Delete user */
   deleteUser: async (id: string): Promise<void> => {
     await apiClient.delete(`/users/${id}`)
   },
 
-  /** Get agents only */
   getAgents: async (): Promise<User[]> => {
     const { data } = await apiClient.get<User[]>('/users', {
-      params: { role: 'agent,senior_agent' },
+      params: { role: 'Sales Executive,TL' },
     })
     return data
   },

@@ -6,7 +6,7 @@ import {
 } from 'lucide-react';
 import { useLeads, type LeadFilters } from '../hooks/useLeads';
 import { Badge } from '../components/UI/Badge';
-import { DataTable } from '../components/UI/DataTable';
+import DataTable from '../components/UI/DataTable';
 import { formatDistanceToNow } from 'date-fns';
 import type { Lead } from '../types';
 import toast from 'react-hot-toast';
@@ -193,11 +193,11 @@ export default function LeadsPage() {
       <DataTable
         columns={columns}
         data={leads}
-        isLoading={isLoading}
-        rowKey="id"
-        onRowClick={(lead) => navigate(`/leads/${lead.id}`)}
-        getRowClass={getRowClass}
-        emptyMessage="No leads match your filters"
+        loading={isLoading}
+        rowKey={(lead: Lead) => lead.id}
+        onRowClick={(lead: Lead) => navigate(`/leads/${lead.id}`)}
+        rowClassName={getRowClass}
+        emptyText="No leads match your filters"
       />
 
       {/* Pagination */}

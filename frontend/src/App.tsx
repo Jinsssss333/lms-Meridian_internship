@@ -2,7 +2,7 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Toaster } from 'react-hot-toast';
 import { AuthProvider, useAuth } from './store/auth';
-import { AppLayout } from './components/Layout/AppLayout';
+import AppLayout from './components/Layout/AppLayout';
 
 // Pages
 import LoginPage from './pages/LoginPage';

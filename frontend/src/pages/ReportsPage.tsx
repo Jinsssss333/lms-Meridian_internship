@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
-  Cell, Legend
+  Cell
 } from 'recharts';
 import { reportsApi } from '../api/reports';
 import { Clock, TrendingDown, AlertTriangle, Zap, Download } from 'lucide-react';
@@ -44,13 +44,13 @@ export default function ReportsPage() {
 
   const { data: slaData, isLoading: slaLoading } = useQuery<SLABreachReport[]>({
     queryKey: ['reports', 'sla-breach'],
-    queryFn: reportsApi.getSLABreachReport,
+    queryFn: () => reportsApi.getSLABreachReport(),
     staleTime: 30_000,
   });
 
   const { data: agingData, isLoading: agingLoading } = useQuery<AgingReport[]>({
     queryKey: ['reports', 'aging'],
-    queryFn: reportsApi.getAgingReport,
+    queryFn: () => reportsApi.getAgingReport(),
     staleTime: 60_000,
   });
 

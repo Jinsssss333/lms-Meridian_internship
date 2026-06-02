@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # Lead Management System
 
 Production-grade Lead Ingestion & Staging Engine — FastAPI + PostgreSQL + React
@@ -168,3 +169,7 @@ Blacklist → Exact Duplicate → Regex → Disposable Email → Fuzzy Match →
 
 ### Compliance
 Every lead stores `consent_timestamp`, `consent_channel`, `consent_text`. Opted-out leads are immediately suppressed across all queues. Blacklisted records are never deleted.
+=======
+# lms-Meridian_internship
+An enterprise-grade, volume-agnostic Lead Ingestion &amp; Staging Engine built with FastAPI, Celery, Redis, and React, featuring automated data cleaning, performance-weighted routing, and multi-tenant role isolation.
+>>>>>>> 00b0fc4f0a57c1b1d51aeaa15f986d43f8cf5ce1

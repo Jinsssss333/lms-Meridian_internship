@@ -34,13 +34,13 @@ export const leadsApi = {
   },
 
   /** Create a new lead */
-  createLead: async (payload: CreateLeadPayload): Promise<Lead> => {
+  createLead: async (payload: Record<string, unknown>): Promise<Lead> => {
     const { data } = await apiClient.post<Lead>('/leads', payload)
     return data
   },
 
   /** Update lead fields */
-  updateLead: async (id: string, payload: UpdateLeadPayload): Promise<Lead> => {
+  updateLead: async (id: string, payload: Record<string, unknown>): Promise<Lead> => {
     const { data } = await apiClient.patch<Lead>(`/leads/${id}`, payload)
     return data
   },

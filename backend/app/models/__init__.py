@@ -146,6 +146,14 @@ class User(Base):
     refresh_token = Column(Text, nullable=True)
     last_login_at = Column(DateTime(timezone=True), nullable=True)
 
+    # Invitation-based provisioning (no public signup)
+    is_pending_activation = Column(Boolean, default=False, nullable=False,
+        comment="True = account staged, awaiting employee password setup")
+    invitation_token = Column(String(255), nullable=True, index=True,
+        comment="One-time token sent via email for account activation")
+    invitation_sent_at = Column(DateTime(timezone=True), nullable=True)
+    invited_by_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
+
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     updated_at = Column(DateTime(timezone=True), server_default=func.now(),
         onupdate=func.now(), nullable=False)

@@ -175,4 +175,25 @@ export interface TokenResponse {
   refresh_token: string;
   token_type: string;
   expires_in: number;
+  user_role: UserRole;
+  team_id?: string;
 }
+
+export interface OTPPendingResponse {
+  detail: string;
+  otp_sent_to: string;  // masked email e.g. "jo***@company.com"
+}
+
+export interface SLAPolicy {
+  id: string;
+  stage: string;
+  lead_type?: string;
+  max_hours: number;
+  escalation_agent_hours?: number;
+  escalation_tl_hours?: number;
+  escalation_head_hours?: number;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+

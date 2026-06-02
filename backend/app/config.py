@@ -27,6 +27,11 @@ class Settings(BaseSettings):
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60
     REFRESH_TOKEN_EXPIRE_DAYS: int = 7
 
+    # OTP (2FA)
+    OTP_EXPIRE_SECONDS: int = 300          # 5-minute TTL
+    OTP_REDIS_PREFIX: str = "lms:otp:"    # Redis key prefix
+    OTP_MAX_ATTEMPTS: int = 3             # Block after N wrong attempts
+
     # Twilio
     TWILIO_ACCOUNT_SID: Optional[str] = None
     TWILIO_AUTH_TOKEN: Optional[str] = None
