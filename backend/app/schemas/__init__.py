@@ -54,7 +54,7 @@ class UserCreate(BaseModel):
     password: str = Field(..., min_length=8)
     role: UserRole = UserRole.SALES_EXECUTIVE
     team_id: Optional[UUID] = None
-    max_active_leads: int = Field(default=50, ge=1, le=500)
+    max_active_leads_cap: int = Field(default=50, ge=1, le=500)
 
 
 class UserUpdate(BaseModel):
@@ -63,7 +63,7 @@ class UserUpdate(BaseModel):
     phone: Optional[str] = None
     role: Optional[UserRole] = None
     team_id: Optional[UUID] = None
-    max_active_leads: Optional[int] = None
+    max_active_leads_cap: Optional[int] = None
     is_active: Optional[bool] = None
 
 
@@ -76,7 +76,7 @@ class UserResponse(TimestampMixin):
     role: UserRole
     is_active: bool
     team_id: Optional[UUID]
-    max_active_leads: int
+    max_active_leads_cap: int
     current_active_leads: int
     weighted_share: float
 

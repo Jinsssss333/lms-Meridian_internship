@@ -24,6 +24,7 @@ from loguru import logger
 from pydantic import BaseModel, EmailStr
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from fastapi.security import OAuth2PasswordRequestForm
 
 from app.auth import (
     build_token_payload,
@@ -161,30 +162,30 @@ async def _send_invitation_email(email: str, name: str, token: str) -> None:
 
 @router.post(
     "/login",
-    response_model=OTPPendingResponse,
-    summary="Step 1 — Validate credentials and issue OTP",
+    response_model=TokenResponse,
+    summary="Validate credentials and issue JWT",
     status_code=status.HTTP_200_OK,
 )
 async def login(
-    payload: LoginRequest,
-    background_tasks: BackgroundTasks,
+    form_data: OAuth2PasswordRequestForm = Depends(),
     db: AsyncSession = Depends(get_db),
-) -> OTPPendingResponse:
+) -> TokenResponse:
     """
     Authenticate with email + password (bcrypt verified).
-    On success: generates 6-digit OTP, caches in Redis for 5 minutes,
-    and triggers an email to the employee.
-
-    Returns a masked email confirmation — client must call /verify-otp next.
+    On success: issues JWT access_token stamped with:
+      - sub     : user UUID
+      - role    : "Sales Head" | "TL" | "Sales Executive"
+      - team_id : assigned team UUID (or null)
+      - email   : employee email
     """
     result = await db.execute(
-        select(User).where(User.email == payload.email.lower().strip())
+        select(User).where(User.email == form_data.username.lower().strip())
     )
     user: User | None = result.scalar_one_or_none()
 
     # Constant-time path — never leak whether the email exists
-    if not user or not verify_password(payload.password, user.hashed_password):
-        logger.warning(f"Failed login for: {payload.email}")
+    if not user or not verify_password(form_data.password, user.hashed_password):
+        logger.warning(f"Failed login for: {form_data.username}")
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Incorrect email or password.",
@@ -202,58 +203,6 @@ async def login(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Account not yet activated. Check your email for an activation link.",
         )
-
-    # Generate + cache OTP
-    otp = await issue_otp(str(user.id))
-
-    # Send email asynchronously (non-blocking)
-    full_name = f"{user.first_name} {user.last_name or ''}".strip()
-    background_tasks.add_task(_send_otp_email, user.email, otp, full_name)
-
-    logger.info(f"OTP issued: {user.email} [{user.role}]")
-
-    return OTPPendingResponse(
-        detail="Verification code sent. Enter the 6-digit code sent to your email.",
-        otp_sent_to=_mask_email(user.email),
-    )
-
-
-# ─── STEP 2: POST /verify-otp ────────────────────────────────────────────────
-
-@router.post(
-    "/verify-otp",
-    response_model=TokenResponse,
-    summary="Step 2 — Validate OTP and receive JWT",
-    status_code=status.HTTP_200_OK,
-)
-async def verify_otp_and_issue_tokens(
-    payload: OTPVerifyRequest,
-    db: AsyncSession = Depends(get_db),
-) -> TokenResponse:
-    """
-    Validate the 6-digit OTP received via email.
-
-    On success: issues JWT access_token stamped with:
-      - sub     : user UUID
-      - role    : "Sales Head" | "TL" | "Sales Executive"
-      - team_id : assigned team UUID (or null)
-      - email   : employee email
-
-    OTP is single-use and deleted from Redis on validation.
-    """
-    result = await db.execute(
-        select(User).where(User.email == payload.email.lower().strip())
-    )
-    user: User | None = result.scalar_one_or_none()
-
-    if not user:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid credentials.",
-        )
-
-    # Validate OTP (raises 400/429 on failure)
-    await verify_otp(str(user.id), payload.otp)
 
     # Build JWT payload with full scope
     token_data = build_token_payload(user)
@@ -275,6 +224,7 @@ async def verify_otp_and_issue_tokens(
         user_role=user.role,
         team_id=str(user.team_id) if user.team_id else None,
     )
+
 
 
 # ─── POST /invite (Sales Head only) ──────────────────────────────────────────

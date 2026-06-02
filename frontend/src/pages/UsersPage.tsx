@@ -10,6 +10,13 @@ import type { PaginatedResponse } from '../types';
 
 const ROLES: UserRole[] = ['Sales Head', 'TL', 'Sales Executive', 'Admin'];
 
+const getErrorMsg = (e: any, fallback: string) => {
+  const detail = e?.response?.data?.detail;
+  return typeof detail === 'string' 
+    ? detail 
+    : (Array.isArray(detail) ? detail[0]?.msg : fallback) ?? fallback;
+};
+
 export default function UsersPage() {
   const qc = useQueryClient();
   const [showModal, setShowModal] = useState(false);
@@ -24,7 +31,7 @@ export default function UsersPage() {
   const createMutation = useMutation({
     mutationFn: (payload: typeof form) => apiClient.post('/users', payload),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['users'] }); setShowModal(false); toast.success('User created'); },
-    onError: (e: any) => toast.error(e.response?.data?.detail ?? 'Failed to create user'),
+    onError: (e: any) => toast.error(getErrorMsg(e, 'Failed to create user')),
   });
 
   const updateMutation = useMutation({
@@ -37,7 +44,7 @@ export default function UsersPage() {
   const deactivateMutation = useMutation({
     mutationFn: (id: string) => apiClient.post(`/users/${id}/deactivate`),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['users'] }); toast.success('User deactivated'); },
-    onError: (e: any) => toast.error(e.response?.data?.detail ?? 'Cannot deactivate — reassign leads first'),
+    onError: (e: any) => toast.error(getErrorMsg(e, 'Cannot deactivate — reassign leads first')),
   });
 
   const toggleRoutingMutation = useMutation({

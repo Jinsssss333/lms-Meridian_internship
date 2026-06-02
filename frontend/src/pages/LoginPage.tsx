@@ -23,8 +23,13 @@ export default function LoginPage() {
       toast.success('Welcome back!')
       navigate('/dashboard')
     } catch (err: unknown) {
-      const msg = (err as { response?: { data?: { detail?: string } } })
-        ?.response?.data?.detail ?? 'Invalid credentials'
+      const detail = (err as { response?: { data?: { detail?: any } } })
+        ?.response?.data?.detail
+      const msg = typeof detail === 'string' 
+        ? detail 
+        : Array.isArray(detail) 
+          ? detail[0]?.msg ?? 'Invalid credentials'
+          : 'Invalid credentials'
       setError(msg)
     } finally {
       setLoading(false)
@@ -196,6 +201,30 @@ export default function LoginPage() {
                 ) : (
                   <>Sign in <ArrowRight size={16} /></>
                 )}
+              </button>
+            </div>
+            <div className="demo-credentials text-center mt-6">
+              Demo: 
+              <button 
+                type="button"
+                className="badge" 
+                onClick={() => {
+                  setEmail('arjun.mehta@company.com')
+                  setPass('SalesHead@2026!')
+                }}
+              >
+                arjun.mehta@company.com
+              </button> 
+              / 
+              <button
+                type="button" 
+                className="badge"
+                onClick={() => {
+                  setEmail('arjun.mehta@company.com')
+                  setPass('SalesHead@2026!')
+                }}
+              >
+                SalesHead@2026!
               </button>
             </div>
           </form>
