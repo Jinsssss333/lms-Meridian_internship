@@ -61,7 +61,7 @@ async def _log_activity(
     lead_id: UUID,
     activity_type: ActivityType,
     description: str,
-    metadata: Optional[dict] = None,
+    activity_metadata: Optional[dict] = None,
     performed_by_id: Optional[UUID] = None,
 ) -> None:
     """
@@ -73,7 +73,7 @@ async def _log_activity(
         activity_type=activity_type,
         performed_by_id=performed_by_id,
         description=description,
-        metadata=metadata or {},
+        activity_activity_metadata=metadata or {},
         is_meaningful_contact=False,  # SLA engine events are system events
     )
     db.add(entry)
@@ -215,7 +215,7 @@ async def check_sla_breaches(db: AsyncSession) -> int:
                         f"SLA deadline breached. Stage='{lead.stage}', "
                         f"Deadline was {lead.sla_deadline.isoformat() if lead.sla_deadline else 'N/A'}."
                     ),
-                    metadata={
+                    activity_metadata={
                         "stage": lead.stage,
                         "lead_type": lead.lead_type.value if lead.lead_type else None,
                         "sla_deadline": lead.sla_deadline.isoformat() if lead.sla_deadline else None,
@@ -310,7 +310,7 @@ async def check_age_breaches(db: AsyncSession) -> int:
                         f"Age breach: no meaningful contact for "
                         f"{hours_since_contact:.1f}h (threshold=72h)."
                     ),
-                    metadata={
+                    activity_metadata={
                         "age_clock": lead.age_clock.isoformat() if lead.age_clock else None,
                         "hours_since_contact": round(hours_since_contact, 2) if hours_since_contact else None,
                         "threshold_hours": 72,
@@ -396,7 +396,7 @@ async def check_paid_lead_flagging(db: AsyncSession) -> int:
                             f"Paid lead RED FLAG: unassigned for {age_minutes:.1f} min "
                             f"(threshold={settings.PAID_LEAD_AUTO_FLAG_MINUTES} min)."
                         ),
-                        metadata={
+                        activity_metadata={
                             "flag_color": "red",
                             "age_minutes": round(age_minutes, 1),
                             "flagged_at": now.isoformat(),
@@ -418,7 +418,7 @@ async def check_paid_lead_flagging(db: AsyncSession) -> int:
                             f"Paid lead YELLOW WARNING: unassigned for {age_minutes:.1f} min "
                             f"(threshold={settings.PAID_LEAD_SLA_MINUTES} min)."
                         ),
-                        metadata={
+                        activity_metadata={
                             "flag_color": "yellow",
                             "age_minutes": round(age_minutes, 1),
                             "flagged_at": now.isoformat(),
@@ -622,7 +622,7 @@ async def grant_grace_period(
             f"New deadline: {new_deadline.isoformat()}. "
             f"Manager approved: {manager_approved}."
         ),
-        metadata={
+        activity_metadata={
             "extension_hours": extension_hours,
             "old_deadline": current_deadline.isoformat(),
             "new_deadline": new_deadline.isoformat(),

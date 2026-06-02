@@ -52,7 +52,7 @@ class UserCreate(BaseModel):
     email: EmailStr
     phone: Optional[str] = None
     password: str = Field(..., min_length=8)
-    role: UserRole = UserRole.AGENT
+    role: UserRole = UserRole.SALES_EXECUTIVE
     team_id: Optional[UUID] = None
     max_active_leads: int = Field(default=50, ge=1, le=500)
 
@@ -273,7 +273,7 @@ class LeadListResponse(BaseModel):
 class ActivityLogCreate(BaseModel):
     activity_type: ActivityType
     description: Optional[str] = None
-    metadata: Optional[Dict[str, Any]] = None
+    activity_metadata: Optional[Dict[str, Any]] = None
     is_meaningful_contact: bool = False
 
 
@@ -283,7 +283,7 @@ class ActivityLogResponse(BaseModel):
     activity_type: ActivityType
     performed_by_id: Optional[UUID]
     description: Optional[str]
-    metadata: Optional[Dict[str, Any]]
+    activity_metadata: Optional[Dict[str, Any]]
     is_meaningful_contact: bool
     created_at: datetime
 

@@ -16,7 +16,7 @@ from loguru import logger
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.auth import get_current_user, require_admin, require_manager_plus
+from app.auth import get_current_user, require_admin, require_sales_head_plus
 from app.database import get_db
 from app.models import Team, User
 from app.schemas import TeamCreate, TeamResponse, TeamUpdate, UserResponse
@@ -185,7 +185,7 @@ async def update_team(
     team_id: UUID,
     payload: TeamUpdate,
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(require_manager_plus),
+    current_user: User = Depends(require_sales_head_plus),
 ) -> TeamResponse:
     """
     Update team details. Admin and Manager roles can update teams.

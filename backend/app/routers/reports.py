@@ -21,7 +21,7 @@ from loguru import logger
 from sqlalchemy import case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.auth import get_current_user, require_manager_plus
+from app.auth import get_current_user, require_sales_head_plus
 from app.database import get_db
 from app.models import Lead, LeadActivityLog, LeadScoreTier, LeadStatus, User, UserRole
 from app.schemas import (
@@ -164,7 +164,7 @@ async def get_dashboard_stats(
 async def get_source_performance(
     days: int = Query(default=30, ge=1, le=365, description="Lookback period in days"),
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(require_manager_plus),
+    current_user: User = Depends(require_sales_head_plus),
 ) -> list[SourcePerformance]:
     """
     Per-source performance table showing total leads, contact rate,
@@ -433,7 +433,7 @@ async def get_agent_performance(
     days: int = Query(default=30, ge=1, le=365, description="Lookback period in days"),
     team_id: Optional[UUID] = Query(default=None, description="Filter by team"),
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(require_manager_plus),
+    current_user: User = Depends(require_sales_head_plus),
 ) -> list[dict]:
     """
     Returns per-agent performance metrics including:

@@ -64,14 +64,14 @@ async def _log_activity(
     lead_id: UUID,
     activity_type: ActivityType,
     description: str,
-    metadata: Optional[dict] = None,
+    activity_metadata: Optional[dict] = None,
 ) -> None:
     """Append-only activity log writer (notifications context)."""
     entry = LeadActivityLog(
         lead_id=lead_id,
         activity_type=activity_type,
         description=description,
-        metadata=metadata or {},
+        activity_activity_metadata=metadata or {},
         is_meaningful_contact=False,
     )
     db.add(entry)
@@ -317,7 +317,7 @@ async def send_escalation_notification(
                 f"to {recipient.email} "
                 f"(email={'✅' if email_sent else '❌'}, sms={'✅' if sms_sent else '❌/NA'})."
             ),
-            metadata={
+            activity_metadata={
                 "escalation_level": level,
                 "recipient_id": str(recipient_id),
                 "recipient_email": recipient.email,
@@ -533,7 +533,7 @@ async def handle_opt_out(
                 f"Raw message: '{raw_message[:200]}'. "
                 f"Lead suppressed across all outbound queues."
             ),
-            metadata={
+            activity_metadata={
                 "channel": channel,
                 "raw_message": raw_message[:500],  # Truncate for storage
                 "opt_out_keyword_detected": True,

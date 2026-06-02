@@ -21,7 +21,7 @@ from app.auth import (
     get_current_user,
     get_password_hash,
     require_admin,
-    require_manager_plus,
+    require_sales_head_plus,
 )
 from app.database import get_db
 from app.models import Lead, LeadStatus, User, UserRole
@@ -46,7 +46,7 @@ async def list_users(
     is_active: bool | None = Query(default=None, description="Filter by active status"),
     search: str | None = Query(default=None, description="Search by name or email"),
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(require_manager_plus),
+    current_user: User = Depends(require_sales_head_plus),
 ) -> dict:
     """
     Returns a paginated list of users.

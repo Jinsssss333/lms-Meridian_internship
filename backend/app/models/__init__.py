@@ -330,7 +330,7 @@ class LeadActivityLog(Base):
     activity_type = Column(String(50), nullable=False, index=True)
     performed_by_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
     description = Column(Text, nullable=True)
-    metadata = Column(JSONB, nullable=True)
+    activity_metadata = Column(JSONB, nullable=True)
     is_meaningful_contact = Column(Boolean, default=False, nullable=False,
         comment="True resets age_clock on lead")
     created_at = Column(DateTime(timezone=True), server_default=func.now(),
@@ -347,9 +347,9 @@ class LeadActivityLog(Base):
 
 # ─── SLA Policies ─────────────────────────────────────────────────────────────
 
-class SLAPolicy(Base):
+class SLARule(Base):
     """Max time limits per pipeline stage and breach escalation actions."""
-    __tablename__ = "sla_policies"
+    __tablename__ = "sla_rules"
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     stage = Column(String(100), nullable=False)

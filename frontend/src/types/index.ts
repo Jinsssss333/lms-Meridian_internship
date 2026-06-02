@@ -88,7 +88,7 @@ export interface LeadActivityLog {
   activity_type: string;
   performed_by_id?: string;
   description?: string;
-  metadata?: Record<string, unknown>;
+  activity_metadata?: Record<string, unknown>;
   is_meaningful_contact: boolean;
   created_at: string;
 }

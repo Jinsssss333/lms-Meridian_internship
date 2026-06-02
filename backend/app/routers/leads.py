@@ -89,7 +89,7 @@ async def _log_activity(
     performed_by_id: UUID,
     description: str,
     db: AsyncSession,
-    metadata: dict | None = None,
+    activity_metadata: dict | None = None,
     is_meaningful_contact: bool = False,
 ) -> LeadActivityLog:
     """Append an activity log entry. Never updates — only inserts."""
@@ -98,7 +98,7 @@ async def _log_activity(
         activity_type=activity_type,
         performed_by_id=performed_by_id,
         description=description,
-        metadata=metadata,
+        activity_activity_metadata=metadata,
         is_meaningful_contact=is_meaningful_contact,
     )
     db.add(log_entry)
@@ -384,7 +384,7 @@ async def create_lead(
         performed_by_id=current_user.id,
         description="Lead created — cleaning pipeline enqueued",
         db=db,
-        metadata={"source": payload.lead_source, "lead_type": payload.lead_type},
+        activity_metadata={"source": payload.lead_source, "lead_type": payload.lead_type},
     )
 
     await db.commit()
@@ -623,7 +623,7 @@ async def update_lead(
             performed_by_id=current_user.id,
             description=f"Stage changed: {old_stage} → {payload.stage}",
             db=db,
-            metadata={"old_stage": old_stage, "new_stage": payload.stage},
+            activity_metadata={"old_stage": old_stage, "new_stage": payload.stage},
         )
 
     await db.commit()
@@ -697,7 +697,7 @@ async def assign_lead(
             else f"Lead reassigned from agent {old_agent_id} to {agent.first_name} {agent.last_name}"
         ),
         db=db,
-        metadata={"old_agent_id": str(old_agent_id) if old_agent_id else None,
+        activity_metadata={"old_agent_id": str(old_agent_id) if old_agent_id else None,
                   "new_agent_id": str(payload.agent_id),
                   "reason": payload.reason},
     )
@@ -758,7 +758,7 @@ async def change_stage(
         performed_by_id=current_user.id,
         description=f"Stage changed: {old_stage} → {payload.new_stage}",
         db=db,
-        metadata={"old_stage": old_stage, "new_stage": payload.new_stage, "reason": payload.reason},
+        activity_metadata={"old_stage": old_stage, "new_stage": payload.new_stage, "reason": payload.reason},
     )
 
     await db.commit()
@@ -808,7 +808,7 @@ async def opt_out_lead(
         performed_by_id=current_user.id,
         description=f"Lead opted out via {payload.channel}",
         db=db,
-        metadata={"channel": payload.channel, "raw_message": payload.raw_message},
+        activity_metadata={"channel": payload.channel, "raw_message": payload.raw_message},
     )
 
     await db.commit()
@@ -873,7 +873,7 @@ async def acquire_lock(
         performed_by_id=current_user.id,
         description=f"Contact lock acquired for {payload.duration_minutes} minutes",
         db=db,
-        metadata={"duration_minutes": payload.duration_minutes,
+        activity_metadata={"duration_minutes": payload.duration_minutes,
                   "expires_at": lead.contact_lock_expires_at.isoformat()},
     )
 
@@ -1007,7 +1007,7 @@ async def add_collaborator(
         performed_by_id=current_user.id,
         description=f"Secondary collaborator added: {collaborator.first_name} {collaborator.last_name}",
         db=db,
-        metadata={
+        activity_metadata={
             "collaborator_id": str(payload.collaborator_id),
             "primary_percentage": payload.primary_percentage,
             "secondary_percentage": payload.secondary_percentage,
@@ -1105,7 +1105,7 @@ async def request_grace_period(
         performed_by_id=current_user.id,
         description=f"Grace period granted: +{payload.extension_hours}h — {payload.reason}",
         db=db,
-        metadata={
+        activity_metadata={
             "extension_hours": payload.extension_hours,
             "quarter": quarter_str,
             "new_sla_deadline": lead.sla_deadline.isoformat(),
@@ -1226,7 +1226,7 @@ async def log_activity(
         activity_type=payload.activity_type,
         performed_by_id=current_user.id,
         description=payload.description,
-        metadata=payload.metadata,
+        activity_activity_metadata=payload.activity_metadata,
         is_meaningful_contact=payload.is_meaningful_contact,
     )
     db.add(log_entry)

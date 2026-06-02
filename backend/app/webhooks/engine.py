@@ -261,7 +261,7 @@ async def fire_webhook(
                     f"Webhook fired for event '{event_type}': "
                     f"{success_count}/{len(results)} endpoints succeeded."
                 ),
-                metadata={
+                activity_metadata={
                     "event_type": event_type,
                     "endpoints_targeted": len(subscribed),
                     "success_count": success_count,

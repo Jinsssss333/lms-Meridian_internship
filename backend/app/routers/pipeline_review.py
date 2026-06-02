@@ -202,14 +202,14 @@ async def merge_fuzzy_match(
         activity_type=ActivityType.STATUS_CHANGED,
         performed_by_id=current_user.id,
         description=f"Duplicate lead {lead_b.id} merged into this record",
-        metadata={"merged_lead_id": str(lead_b.id), "review_id": str(review_id)},
+        activity_metadata={"merged_lead_id": str(lead_b.id), "review_id": str(review_id)},
     ))
     db.add(LeadActivityLog(
         lead_id=lead_b.id,
         activity_type=ActivityType.STATUS_CHANGED,
         performed_by_id=current_user.id,
         description=f"Merged into lead {lead_a.id} — this record is now terminated",
-        metadata={"primary_lead_id": str(lead_a.id), "review_id": str(review_id)},
+        activity_metadata={"primary_lead_id": str(lead_a.id), "review_id": str(review_id)},
     ))
 
     # Mark review as completed

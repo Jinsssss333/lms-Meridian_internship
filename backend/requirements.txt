@@ -33,7 +33,7 @@ httpx==0.28.1
 
 # Communications
 twilio==9.3.7
-resend==2.5.0
+resend==2.5.1
 
 # Utilities
 python-dateutil==2.9.0.post0
