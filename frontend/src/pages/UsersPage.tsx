@@ -81,6 +81,7 @@ export default function UsersPage() {
       key: 'leads',
       header: 'Active Leads',
       render: (u: User) => (
+        u.role === 'Admin' ? <span style={{ color: 'var(--text-muted)' }}>—</span> :
         <div className="capacity-bar">
           <div className="capacity-fill"
             style={{ width: `${Math.min(100, (u.current_active_leads / u.max_active_leads_cap) * 100)}%` }} />
@@ -92,6 +93,7 @@ export default function UsersPage() {
       key: 'routing',
       header: 'Routing',
       render: (u: User) => (
+        u.role === 'Admin' ? <span style={{ color: 'var(--text-muted)' }}>—</span> :
         <button
           className={`toggle-btn ${u.is_eligible_for_routing ? 'toggle-btn--on' : 'toggle-btn--off'}`}
           onClick={(e) => { e.stopPropagation(); toggleRoutingMutation.mutate({ id: u.id, eligible: !u.is_eligible_for_routing }); }}

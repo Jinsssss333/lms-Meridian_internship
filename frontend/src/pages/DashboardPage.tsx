@@ -24,7 +24,7 @@ import { useNavigate } from 'react-router-dom'
 import {
   Users, UserCheck, Clock, Flame, Activity, AlertTriangle,
   RefreshCw, Star, BarChart2, Phone, Mail, ChevronDown,
-  CheckCircle, AlertOctagon, ArrowRightLeft, X, Send,
+  CheckCircle, AlertOctagon, ArrowRightLeft, X, Send, Shield
 } from 'lucide-react'
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip,
@@ -454,11 +454,11 @@ export default function DashboardPage() {
   const { user: authUser } = useAuth()
 
   // ── Dev role override (only active in DEV mode) ──────────────────────────
-  const [devRole, setDevRole] = useState<UserRole>(DEV_INITIAL_USER.role)
+  const [devRole, setDevRole] = useState<UserRole | null>(null)
   const isDev = import.meta.env.DEV
 
-  // Resolve the effective user: in DEV use override, in prod use real auth
-  const effectiveRole: UserRole = isDev ? devRole : (authUser?.role ?? 'Sales Executive')
+  // Resolve the effective user: in DEV use override if set, else use real auth
+  const effectiveRole: UserRole = (isDev && devRole) ? devRole : (authUser?.role ?? 'Sales Executive')
   const effectiveUser = {
     id:      authUser?.id      ?? DEV_INITIAL_USER.id,
     name:    authUser ? `${authUser.first_name} ${authUser.last_name ?? ''}`.trim() : DEV_INITIAL_USER.name,
@@ -582,6 +582,7 @@ export default function DashboardPage() {
             {effectiveRole === 'Sales Head' && 'Company-wide overview — full access'}
             {effectiveRole === 'TL'         && `Team view — ${effectiveUser.team_id}`}
             {effectiveRole === 'Sales Executive' && `My leads — ${effectiveUser.name}`}
+            {effectiveRole === 'Admin'      && 'System Administration'}
           </p>
         </div>
 
@@ -624,6 +625,23 @@ export default function DashboardPage() {
           )}
         </div>
       </div>
+
+      {/* ══════════════════════════════════════════════════════════════════════
+           ADMIN VIEW — system administration shortcuts
+         ══════════════════════════════════════════════════════════════════════ */}
+      {effectiveRole === 'Admin' && (
+        <div className="glass-card-static" style={{ padding: 60, textAlign: 'center', marginTop: 20 }}>
+          <Shield size={48} color="var(--accent-primary)" style={{ margin: '0 auto 16px', opacity: 0.8 }} />
+          <h2 style={{ fontSize: 22, fontWeight: 700, color: 'var(--text-primary)', marginBottom: 12 }}>System Administration</h2>
+          <p style={{ fontSize: 15, color: 'var(--text-muted)', maxWidth: 500, margin: '0 auto 32px', lineHeight: 1.6 }}>
+            You are logged in as a System Admin. You have global access to manage users, teams, and platform settings. Use the administrative modules below or the sidebar to navigate.
+          </p>
+          <div style={{ display: 'flex', gap: 16, justifyContent: 'center' }}>
+            <button className="btn btn-primary" onClick={() => navigate('/users')}>Manage Users</button>
+            <button className="btn btn-ghost" style={{ border: '1px solid var(--border)' }} onClick={() => navigate('/teams')}>Manage Teams</button>
+          </div>
+        </div>
+      )}
 
       {/* ══════════════════════════════════════════════════════════════════════
            SALES EXECUTIVE VIEW — own leads grid + masked contacts + drawer

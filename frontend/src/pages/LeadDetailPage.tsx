@@ -10,6 +10,8 @@ import { Badge } from '../components/UI/Badge';
 import { formatDistanceToNow, format } from 'date-fns';
 import toast from 'react-hot-toast';
 import type { LeadActivityLog } from '../types';
+import AdvancedOperationsTab from '../components/Lead/AdvancedOperationsTab';
+import AttributionGovernanceTab from '../components/Lead/AttributionGovernanceTab';
 
 const STAGES = ['New', 'Contacted', 'Interested', 'Negotiating', 'Closed Won', 'Closed Lost'];
 
@@ -34,6 +36,7 @@ export default function LeadDetailPage() {
   const [newNote, setNewNote] = useState('');
   const [logType, setLogType] = useState('call_logged');
   const [isMeaningful, setIsMeaningful] = useState(false);
+  const [activeTab, setActiveTab] = useState<'overview' | 'operations' | 'governance'>('overview');
 
   if (isLoading) return <div className="page-loading"><div className="spinner" /></div>;
   if (!lead) return <div className="page-empty">Lead not found</div>;
@@ -63,6 +66,35 @@ export default function LeadDetailPage() {
       toast.success('Activity logged');
     } catch {
       toast.error('Failed to log activity');
+    }
+  }
+
+  async function handleOverrideScore(newScore: number, justification: string) {
+    try {
+      await logActivity.mutateAsync({
+        leadId: lead!.id,
+        activityType: 'note_added',
+        description: `Score manually overridden to ${newScore}. Reason: ${justification}`,
+        isMeaningfulContact: false,
+      });
+      toast.success('Score overridden and justification logged');
+    } catch {
+      toast.error('Failed to override score');
+    }
+  }
+
+  async function handleStageRollback(newStage: string, justification: string) {
+    try {
+      await changeStage.mutateAsync({ leadId: lead!.id, stage: newStage });
+      await logActivity.mutateAsync({
+        leadId: lead!.id,
+        activityType: 'note_added',
+        description: `Admin Rollback to ${newStage}. Reason: ${justification}`,
+        isMeaningfulContact: false,
+      });
+      toast.success('Stage rolled back');
+    } catch {
+      toast.error('Failed to rollback stage');
     }
   }
 
@@ -102,8 +134,50 @@ export default function LeadDetailPage() {
         </div>
       )}
 
-      {/* Two-column layout */}
-      <div className="detail-grid">
+      {/* Tabs Navigation */}
+      <div style={{ display: 'flex', gap: 24, borderBottom: '1px solid var(--border)', marginBottom: 24 }}>
+        {[
+          { id: 'overview', label: 'Overview' },
+          { id: 'operations', label: 'Operations & Scoring' },
+          { id: 'governance', label: 'Attribution & Governance' }
+        ].map(tab => (
+          <button
+            key={tab.id}
+            onClick={() => setActiveTab(tab.id as any)}
+            style={{
+              padding: '12px 4px',
+              fontSize: 14,
+              fontWeight: 600,
+              color: activeTab === tab.id ? 'var(--accent-primary)' : 'var(--text-secondary)',
+              borderBottom: `2px solid ${activeTab === tab.id ? 'var(--accent-primary)' : 'transparent'}`,
+              background: 'transparent',
+              borderTop: 'none', borderLeft: 'none', borderRight: 'none',
+              cursor: 'pointer',
+              marginBottom: -1,
+              transition: 'all 0.2s',
+            }}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
+      {/* Tab Content */}
+      {activeTab === 'operations' && (
+        <AdvancedOperationsTab 
+          lead={lead} 
+          isSLABreached={isSLABreached} 
+          onOverrideScore={handleOverrideScore}
+          onStageRollback={handleStageRollback}
+        />
+      )}
+
+      {activeTab === 'governance' && (
+        <AttributionGovernanceTab lead={lead} />
+      )}
+
+      {activeTab === 'overview' && (
+        <div className="detail-grid">
         {/* LEFT: Info cards */}
         <div className="detail-left">
           {/* Contact Info */}
@@ -303,6 +377,7 @@ export default function LeadDetailPage() {
           </div>
         </div>
       </div>
+      )}
     </div>
   );
 }
