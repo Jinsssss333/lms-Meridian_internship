@@ -231,7 +231,7 @@ function LogCallOutcomeDrawer({
               display: 'flex', alignItems: 'center', justifyContent: 'center',
               flexShrink: 0, transition: 'all 0.15s',
             }}>
-              {meaningful && <CheckCircle size={12} color="#fff" />}
+              {meaningful && <CheckCircle size={12} color="var(--text-primary)" />}
             </div>
             <div>
               <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)' }}>
@@ -269,14 +269,7 @@ function LogCallOutcomeDrawer({
 function DailyAgingDigestCard({ teamId }: { teamId?: string }) {
   const { data: agingLeads = [], isLoading } = useAgingReport(3)
 
-  const MOCK_DIGEST = [
-    { lead_name: 'Vikram Nair',    days_since_contact: 5, stage: 'Contacted',  agent_name: 'Aryan S.' },
-    { lead_name: 'Meera Pillai',   days_since_contact: 4, stage: 'Interested', agent_name: 'Deepa M.' },
-    { lead_name: 'Suresh Kumar',   days_since_contact: 7, stage: 'New',        agent_name: 'Ravi T.' },
-    { lead_name: 'Ananya Krishnan',days_since_contact: 3, stage: 'Negotiating',agent_name: 'Aryan S.' },
-  ]
-
-  const displayData = agingLeads.length > 0 ? agingLeads.slice(0, 6) : MOCK_DIGEST
+  const displayData = agingLeads.slice(0, 6)
 
   return (
     <div className="glass-card-static" style={{ padding: 24 }}>
@@ -308,6 +301,22 @@ function DailyAgingDigestCard({ teamId }: { teamId?: string }) {
       {isLoading ? (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           {[1, 2, 3].map(i => <div key={i} className="skeleton" style={{ height: 40, borderRadius: 8 }} />)}
+        </div>
+      ) : displayData.length === 0 ? (
+        <div style={{ padding: '24px 0', textAlign: 'center' }}>
+          <div style={{
+            display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+            width: 48, height: 48, borderRadius: '50%', background: 'var(--success-muted)',
+            marginBottom: 12
+          }}>
+            <CheckCircle size={24} color="var(--success)" />
+          </div>
+          <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)' }}>
+            All clear!
+          </div>
+          <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+            No leads are aging without contact.
+          </div>
         </div>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -519,39 +528,39 @@ export default function DashboardPage() {
     {
       label: 'Total Leads',
       value: stats?.total_leads ?? 0,
-      icon: <Users size={16} color="#fff" />,
+      icon: <Users size={16} color="var(--text-primary)" />,
       trend: 4.2, gradient: 'var(--grad-primary)',
     },
     {
       label: 'New Today',
       value: stats?.new_today ?? 0,
-      icon: <UserCheck size={16} color="#fff" />,
+      icon: <UserCheck size={16} color="var(--text-primary)" />,
       trend: 12.1, gradient: 'var(--grad-secondary)',
     },
     {
       label: 'SLA Breached',
       value: stats?.sla_breached_count ?? 0,
-      icon: <Clock size={16} color="#fff" />,
+      icon: <Clock size={16} color="var(--text-primary)" />,
       trend: -3.5, gradient: 'var(--grad-danger)',
       highlight: 'danger' as const,
     },
     {
       label: 'Age Breached',
       value: stats?.age_breached_count ?? 0,
-      icon: <AlertTriangle size={16} color="#fff" />,
+      icon: <AlertTriangle size={16} color="var(--text-primary)" />,
       trend: -1.2, gradient: 'var(--grad-warning)',
       highlight: 'warning' as const,
     },
     {
       label: 'Hot Leads',
       value: stats?.hot_leads ?? 0,
-      icon: <Flame size={16} color="#fff" />,
+      icon: <Flame size={16} color="var(--text-primary)" />,
       trend: 8.6, gradient: 'var(--grad-hot)',
     },
     {
       label: 'Avg Score',
       value: stats?.avg_lead_score?.toFixed(1) ?? '0.0',
-      icon: <BarChart2 size={16} color="#fff" />,
+      icon: <BarChart2 size={16} color="var(--text-primary)" />,
       trend: 2.1, gradient: 'var(--grad-success)',
       highlight: 'success' as const,
     },
@@ -793,10 +802,10 @@ export default function DashboardPage() {
               </div>
               <ResponsiveContainer width="100%" height={240}>
                 <BarChart data={funnelData} layout="vertical" barCategoryGap="20%">
-                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.04)" horizontal={false} />
+                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(0,0,0,0.04)" horizontal={false} />
                   <XAxis type="number" tick={{ fontSize: 10, fill: 'var(--text-muted)' }} axisLine={false} tickLine={false} />
                   <YAxis type="category" dataKey="stage" tick={{ fontSize: 10, fill: 'var(--text-muted)' }} width={75} axisLine={false} tickLine={false} />
-                  <Tooltip contentStyle={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-strong)', borderRadius: 10, fontSize: 12 }} cursor={{ fill: 'rgba(255,255,255,0.03)' }} />
+                  <Tooltip contentStyle={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-strong)', borderRadius: 10, fontSize: 12 }} cursor={{ fill: 'rgba(0,0,0,0.03)' }} />
                   <Bar dataKey="count" radius={[0, 6, 6, 0]} maxBarSize={28}>
                     {funnelData.map((_: any, index: number) => (
                       <Cell key={index} fill={FUNNEL_COLORS[index % FUNNEL_COLORS.length]} />
@@ -879,10 +888,10 @@ export default function DashboardPage() {
             <SectionHeader title="Source Performance (My Team)" action="Full Report" onAction={() => navigate('/reports')} />
             <ResponsiveContainer width="100%" height={220}>
               <BarChart data={sourceData} barCategoryGap="30%">
-                <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.04)" vertical={false} />
+                <CartesianGrid strokeDasharray="3 3" stroke="rgba(0,0,0,0.04)" vertical={false} />
                 <XAxis dataKey="source" tick={{ fontSize: 10, fill: 'var(--text-muted)' }} axisLine={false} tickLine={false} />
                 <YAxis tick={{ fontSize: 10, fill: 'var(--text-muted)' }} axisLine={false} tickLine={false} />
-                <Tooltip contentStyle={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-strong)', borderRadius: 10, fontSize: 12 }} cursor={{ fill: 'rgba(255,255,255,0.03)' }} />
+                <Tooltip contentStyle={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-strong)', borderRadius: 10, fontSize: 12 }} cursor={{ fill: 'rgba(0,0,0,0.03)' }} />
                 <Bar dataKey="total_leads" name="Total Leads" radius={[6, 6, 0, 0]} maxBarSize={40}>
                   {sourceData.map((_: any, index: number) => (
                     <Cell key={index} fill={SOURCE_COLORS[index % SOURCE_COLORS.length]} />
@@ -912,10 +921,10 @@ export default function DashboardPage() {
               <SectionHeader title="Company Pipeline Funnel" action="View Pipeline" onAction={() => navigate('/pipeline')} />
               <ResponsiveContainer width="100%" height={280}>
                 <BarChart data={funnelData} layout="vertical" barCategoryGap="20%">
-                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.04)" horizontal={false} />
+                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(0,0,0,0.04)" horizontal={false} />
                   <XAxis type="number" tick={{ fontSize: 11, fill: 'var(--text-muted)' }} axisLine={false} tickLine={false} />
                   <YAxis type="category" dataKey="stage" tick={{ fontSize: 11, fill: 'var(--text-muted)' }} width={80} axisLine={false} tickLine={false} />
-                  <Tooltip contentStyle={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-strong)', borderRadius: 10, boxShadow: 'var(--shadow-lg)', fontSize: 12 }} cursor={{ fill: 'rgba(255,255,255,0.03)' }} />
+                  <Tooltip contentStyle={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-strong)', borderRadius: 10, boxShadow: 'var(--shadow-lg)', fontSize: 12 }} cursor={{ fill: 'rgba(0,0,0,0.03)' }} />
                   <Bar dataKey="count" radius={[0, 6, 6, 0]} maxBarSize={32}>
                     {funnelData.map((_: any, index: number) => (
                       <Cell key={index} fill={FUNNEL_COLORS[index % FUNNEL_COLORS.length]} />

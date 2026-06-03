@@ -411,3 +411,19 @@ class PaginationParams(BaseModel):
     page_size: int = Field(default=25, ge=1, le=200)
     sort_by: Optional[str] = "created_at"
     sort_order: Optional[str] = "desc"
+
+# ─── Phone Normalization ──────────────────────────────────────────────────────────
+
+class PhoneInput(BaseModel):
+    phone: str
+    default_region: Optional[str] = "IN"
+
+class PhoneNormalizationResponse(BaseModel):
+    raw_phone: str
+    country_code: Optional[str] = None
+    national_number: Optional[str] = None
+    phone_e164: Optional[str] = None
+    phone_international: Optional[str] = None
+    phone_national: Optional[str] = None
+    is_possible: bool
+    is_valid: bool

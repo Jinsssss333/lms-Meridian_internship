@@ -20,7 +20,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.auth import (
     get_current_user,
     get_password_hash,
-    require_admin,
     require_sales_head_plus,
 )
 from app.database import get_db
@@ -98,7 +97,7 @@ async def list_users(
 async def create_user(
     payload: UserCreate,
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(require_admin),
+    current_user: User = Depends(require_sales_head_plus),
 ) -> UserResponse:
     """
     Create a new system user. Admin-only operation.
@@ -142,7 +141,7 @@ async def create_user(
     await db.refresh(new_user)
 
     logger.info(
-        f"✅ User created: {new_user.email} [{new_user.role.value}] by {current_user.email}"
+        f"✅ User created: {new_user.email} [{new_user.role}] by {current_user.email}"
     )
     return UserResponse.model_validate(new_user)
 
@@ -190,7 +189,7 @@ async def update_user(
     user_id: UUID,
     payload: UserUpdate,
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(require_admin),
+    current_user: User = Depends(require_sales_head_plus),
 ) -> UserResponse:
     """
     Update user details. Admin-only.
@@ -250,7 +249,7 @@ async def update_user(
 async def delete_user(
     user_id: UUID,
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(require_admin),
+    current_user: User = Depends(require_sales_head_plus),
 ) -> dict:
     """
     Deactivate a user (soft-delete — never hard DELETE from DB).
@@ -313,7 +312,7 @@ async def delete_user(
 async def deactivate_user(
     user_id: UUID,
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(require_admin),
+    current_user: User = Depends(require_sales_head_plus),
 ) -> dict:
     """
     Explicit deactivation endpoint — same semantics as DELETE but more RESTful

@@ -135,7 +135,7 @@ async def get_dashboard_stats(
     avg_lead_score = round(avg_score_result.scalar_one() or 0.0, 2)
 
     logger.debug(
-        f"📊 Dashboard stats fetched for {current_user.email} [{current_user.role.value}]"
+        f"📊 Dashboard stats fetched for {current_user.email} [{current_user.role}]"
     )
 
     return DashboardStats(

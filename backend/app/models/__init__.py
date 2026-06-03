@@ -15,7 +15,7 @@ from sqlalchemy import (
     ForeignKey, UniqueConstraint, Index, CheckConstraint
 )
 from sqlalchemy.dialects.postgresql import UUID, JSONB
-from sqlalchemy.orm import relationship
+from sqlalchemy.orm import relationship, synonym
 from sqlalchemy.sql import func
 import enum
 
@@ -145,6 +145,8 @@ class User(Base):
     # Auth
     refresh_token = Column(Text, nullable=True)
     last_login_at = Column(DateTime(timezone=True), nullable=True)
+    reset_token = Column(String(255), nullable=True, index=True)
+    reset_token_expires_at = Column(DateTime(timezone=True), nullable=True)
 
     # Invitation-based provisioning (no public signup)
     is_pending_activation = Column(Boolean, default=False, nullable=False,
@@ -210,6 +212,15 @@ class Lead(Base):
     last_name = Column(String(100), nullable=True)
     email = Column(String(255), nullable=True)
     phone = Column(String(20), nullable=True)
+    raw_phone = Column(String(50), nullable=True)
+    country_code = Column(String(5), nullable=True)
+    national_number = Column(String(20), nullable=True)
+    phone_e164 = Column(String(20), nullable=True)
+    phone_international = Column(String(30), nullable=True)
+    phone_national = Column(String(30), nullable=True)
+    is_possible = Column(Boolean, nullable=True)
+    is_valid = Column(Boolean, nullable=True)
+
     deal_size = Column(Float, nullable=True, comment="Estimated deal value in INR")
 
     # Source
@@ -228,8 +239,9 @@ class Lead(Base):
 
     # Status / Stage
     status = Column(String(30), nullable=False, default="Active", index=True)
-    processing_status = Column(String(30), nullable=False, default="raw", index=True)
+    pipeline_status = Column(String(30), nullable=False, default="raw", index=True)
     pipeline_stage = Column(String(50), nullable=True, default="New", index=True)
+    stage = synonym("pipeline_stage")
     previous_stage = Column(String(50), nullable=True)
 
     # Compliance
@@ -238,6 +250,7 @@ class Lead(Base):
     consent_text = Column(Text, nullable=True)
     opted_out = Column(Boolean, default=False, nullable=False, index=True)
     opted_out_at = Column(DateTime(timezone=True), nullable=True)
+    opted_out_channel = Column(String(50), nullable=True)
     dnd_registered = Column(Boolean, default=False, nullable=False)
 
     # Contact preferences
@@ -260,6 +273,7 @@ class Lead(Base):
         comment="Resets on meaningful contact only")
     sla_clock = Column(DateTime(timezone=True), nullable=True,
         comment="Stage entry timestamp — used to calculate SLA elapsed time")
+    sla_deadline = Column(DateTime(timezone=True), nullable=True, index=True)
     sla_breached = Column(Boolean, default=False, nullable=False, index=True)
     sla_breached_at = Column(DateTime(timezone=True), nullable=True)
     age_breached = Column(Boolean, default=False, nullable=False, index=True)
@@ -311,7 +325,7 @@ class Lead(Base):
         Index("ix_leads_score_type", "lead_score", "lead_type"),
         Index("ix_leads_sla", "sla_breached", "paid_lead_flagged"),
         Index("ix_leads_created", "created_at"),
-        Index("ix_leads_processing", "processing_status"),
+        Index("ix_leads_processing", "pipeline_status"),
     )
 
 

@@ -105,8 +105,8 @@ async def list_fuzzy_review(
             "email": lead.email,
             "phone": lead.phone,
             "lead_source": lead.lead_source,
-            "status": lead.status.value,
-            "pipeline_status": lead.pipeline_status.value,
+            "status": lead.status,
+            "pipeline_status": lead.pipeline_status,
             "created_at": lead.created_at.isoformat(),
         }
 
@@ -406,7 +406,7 @@ async def get_pipeline_stats(
         .group_by(Lead.pipeline_status)
         .order_by(Lead.pipeline_status)
     )
-    pipeline_counts = {row.pipeline_status.value: row.count for row in pipeline_result.all()}
+    pipeline_counts = {row.pipeline_status: row.count for row in pipeline_result.all()}
 
     # Fuzzy review queue stats
     fuzzy_pending_result = await db.execute(

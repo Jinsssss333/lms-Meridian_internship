@@ -540,6 +540,54 @@ def fire_webhook_task(self, event_type: str, lead_id: str, payload: dict):
         raise self.retry(exc=exc)
 
 
+# ─── Phone Normalization Task ───────────────────────────────────────────────────
+
+@app.task(
+    bind=True,
+    name="tasks.batch_normalize_lead_phone",
+    max_retries=3,
+    default_retry_delay=60,
+    ignore_result=False,
+)
+def batch_normalize_lead_phone_task(self):
+    """
+    Periodically processes leads that have a phone number but haven't been normalized.
+    """
+    logger.info("📞 batch_normalize_lead_phone_task: Starting batch job")
+
+    async def _run():
+        from app.models import Lead
+        from app.pipeline.phone_transformer import normalize_phone
+        from sqlalchemy import select
+
+        async with _get_async_session() as db:
+            result = await db.execute(
+                select(Lead).where(Lead.phone.isnot(None), Lead.is_valid.is_(None)).limit(500)
+            )
+            leads = result.scalars().all()
+
+            if not leads:
+                logger.info("📞 No un-normalized leads found.")
+                return
+
+            logger.info(f"📞 Normalizing phones for {len(leads)} leads...")
+
+            for lead in leads:
+                parsed = normalize_phone(lead.phone)
+                for k, v in parsed.items():
+                    if hasattr(lead, k):
+                        setattr(lead, k, v)
+            
+            await db.commit()
+            logger.info(f"✅ Successfully normalized {len(leads)} leads.")
+
+    try:
+        asyncio.run(_run())
+    except Exception as exc:
+        logger.error(f"❌ batch_normalize_lead_phone_task failed: {exc}")
+        raise self.retry(exc=exc)
+
+
 # ─── Module Guard ─────────────────────────────────────────────────────────────
 
 if __name__ == "__main__":

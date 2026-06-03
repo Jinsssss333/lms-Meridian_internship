@@ -4,7 +4,7 @@ import type { ReactNode } from 'react'
 interface StatCardProps {
   label:      string
   value:      string | number
-  trend?:     number       // percentage change
+  trend?:     number
   icon?:      ReactNode
   gradient?:  string
   suffix?:    string
@@ -15,13 +15,20 @@ interface StatCardProps {
 
 function SkeletonStatCard() {
   return (
-    <div className="glass-card" style={{ padding: 20 }}>
+    <div style={{
+      background: 'rgba(0,0,0,0.03)',
+      border: '1px solid rgba(0,0,0,0.06)',
+      borderRadius: 16,
+      padding: 20,
+      position: 'relative',
+      overflow: 'hidden',
+    }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 16 }}>
-        <div className="skeleton" style={{ width: 100, height: 14, borderRadius: 6 }} />
+        <div className="skeleton" style={{ width: 90, height: 12, borderRadius: 6 }} />
         <div className="skeleton" style={{ width: 36, height: 36, borderRadius: 10 }} />
       </div>
-      <div className="skeleton" style={{ width: 120, height: 36, borderRadius: 8, marginBottom: 8 }} />
-      <div className="skeleton" style={{ width: 80, height: 12, borderRadius: 6 }} />
+      <div className="skeleton" style={{ width: 110, height: 38, borderRadius: 8, marginBottom: 10 }} />
+      <div className="skeleton" style={{ width: 70, height: 11, borderRadius: 6 }} />
     </div>
   )
 }
@@ -31,54 +38,73 @@ export default function StatCard({
 }: StatCardProps) {
   if (loading) return <SkeletonStatCard />
 
-  const borderColor = highlight === 'danger'
-    ? 'rgba(239,68,68,0.3)'
-    : highlight === 'warning'
-    ? 'rgba(245,158,11,0.3)'
-    : highlight === 'success'
-    ? 'rgba(16,185,129,0.3)'
-    : undefined
-
-  const glowColor = highlight === 'danger'
-    ? 'rgba(239,68,68,0.08)'
-    : highlight === 'warning'
-    ? 'rgba(245,158,11,0.08)'
-    : highlight === 'success'
-    ? 'rgba(16,185,129,0.08)'
-    : undefined
-
   const trendPositive = (trend ?? 0) > 0
   const trendZero     = trend === 0 || trend === undefined
 
+  const accentColor =
+    highlight === 'danger'  ? '#ef4444' :
+    highlight === 'warning' ? '#f59e0b' :
+    highlight === 'success' ? '#10b981' :
+    '#6366f1'
+
+  const borderColor = highlight ? `${accentColor}40` : 'rgba(0,0,0,0.07)'
+  const glowBg = highlight ? `radial-gradient(ellipse at top right, ${accentColor}0a 0%, transparent 70%)` : 'none'
+
   return (
-    <div
-      className="glass-card animate-slide-up"
-      style={{
-        padding: 20,
-        borderColor: borderColor ?? undefined,
-        background: glowColor
-          ? `linear-gradient(135deg, ${glowColor} 0%, rgba(255,255,255,0.02) 100%)`
-          : undefined,
-        cursor: 'default',
-      }}
+    <div style={{
+      background: 'rgba(0,0,0,0.035)',
+      backdropFilter: 'blur(20px)',
+      border: `1px solid ${borderColor}`,
+      borderRadius: 16,
+      padding: 20,
+      position: 'relative',
+      overflow: 'hidden',
+      transition: 'all 0.25s ease',
+      cursor: 'default',
+    }}
+    onMouseEnter={e => {
+      (e.currentTarget as HTMLDivElement).style.transform = 'translateY(-2px)'
+      ;(e.currentTarget as HTMLDivElement).style.boxShadow = `0 8px 32px rgba(0,0,0,0.4), 0 0 0 1px ${borderColor}`
+    }}
+    onMouseLeave={e => {
+      (e.currentTarget as HTMLDivElement).style.transform = 'translateY(0)'
+      ;(e.currentTarget as HTMLDivElement).style.boxShadow = 'none'
+    }}
     >
-      {/* Header row */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 14 }}>
+      {/* Glow layer */}
+      {highlight && (
+        <div style={{
+          position: 'absolute', inset: 0,
+          background: glowBg,
+          pointerEvents: 'none',
+        }} />
+      )}
+
+      {/* Left accent bar */}
+      <div style={{
+        position: 'absolute', left: 0, top: '20%', bottom: '20%',
+        width: 3, borderRadius: '0 3px 3px 0',
+        background: gradient ?? `linear-gradient(180deg, ${accentColor}, ${accentColor}60)`,
+        opacity: 0.8,
+      }} />
+
+      {/* Header */}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 12 }}>
         <span style={{
-          fontSize: 12, fontWeight: 600,
+          fontSize: 11, fontWeight: 700,
           color: 'var(--text-muted)',
-          textTransform: 'uppercase', letterSpacing: '0.06em',
+          textTransform: 'uppercase', letterSpacing: '0.08em',
         }}>
           {label}
         </span>
 
         {icon && (
           <div style={{
-            width: 36, height: 36,
+            width: 34, height: 34,
             background: gradient ?? 'var(--grad-primary)',
-            borderRadius: 10,
+            borderRadius: 9,
             display: 'flex', alignItems: 'center', justifyContent: 'center',
-            boxShadow: '0 4px 12px rgba(0,0,0,0.3)',
+            boxShadow: `0 4px 14px rgba(0,0,0,0.35)`,
             flexShrink: 0,
           }}>
             {icon}
@@ -88,9 +114,9 @@ export default function StatCard({
 
       {/* Value */}
       <div style={{
-        fontSize: 32,
+        fontSize: 34,
         fontWeight: 800,
-        letterSpacing: '-0.03em',
+        letterSpacing: '-0.04em',
         background: gradient ?? 'var(--grad-primary)',
         WebkitBackgroundClip: 'text',
         WebkitTextFillColor: 'transparent',
@@ -103,25 +129,27 @@ export default function StatCard({
 
       {/* Trend */}
       {!trendZero && trend !== undefined && (
-        <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-          {trendPositive ? (
-            <TrendingUp size={13} color="var(--success)" />
-          ) : (
-            <TrendingDown size={13} color="var(--danger)" />
-          )}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
           <span style={{
-            fontSize: 12, fontWeight: 600,
+            display: 'inline-flex', alignItems: 'center', gap: 3,
+            padding: '2px 7px',
+            borderRadius: 99,
+            fontSize: 11, fontWeight: 700,
+            background: trendPositive ? 'rgba(16,185,129,0.12)' : 'rgba(239,68,68,0.12)',
             color: trendPositive ? 'var(--success)' : 'var(--danger)',
           }}>
+            {trendPositive
+              ? <TrendingUp size={11} />
+              : <TrendingDown size={11} />}
             {trendPositive ? '+' : ''}{trend.toFixed(1)}%
           </span>
-          <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>vs yesterday</span>
+          <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>vs yesterday</span>
         </div>
       )}
       {trendZero && trend === 0 && (
         <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-          <Minus size={13} color="var(--text-muted)" />
-          <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>No change</span>
+          <Minus size={11} color="var(--text-muted)" />
+          <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>No change</span>
         </div>
       )}
     </div>

@@ -56,6 +56,8 @@ from app.schemas import (
     CollaboratorAdd,
     ContactLockRequest,
     GracePeriodRequest,
+    PhoneInput,
+    PhoneNormalizationResponse,
     LeadAssign,
     LeadCreate,
     LeadListResponse,
@@ -98,7 +100,7 @@ async def _log_activity(
         activity_type=activity_type,
         performed_by_id=performed_by_id,
         description=description,
-        activity_activity_metadata=metadata,
+        activity_metadata=metadata,
         is_meaningful_contact=is_meaningful_contact,
     )
     db.add(log_entry)
@@ -444,7 +446,7 @@ async def list_leads(
     query = select(Lead)
 
     # Role-based data scoping
-    if current_user.role == UserRole.AGENT:
+    if current_user.role == UserRole.SALES_EXECUTIVE:
         query = query.where(Lead.assigned_agent_id == current_user.id)
     elif current_user.role == UserRole.TL:
         # TL sees their assigned leads + team members' leads
@@ -545,7 +547,7 @@ async def get_lead(
     lead = await _get_lead_or_404(lead_id, db)
 
     # Access control: Agent can only see their own leads
-    if current_user.role == UserRole.AGENT and str(lead.assigned_agent_id) != str(current_user.id):
+    if current_user.role == UserRole.SALES_EXECUTIVE and str(lead.assigned_agent_id) != str(current_user.id):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="You do not have access to this lead",
@@ -582,7 +584,7 @@ async def update_lead(
     is_tl_plus = current_user.role in (UserRole.TL, UserRole.MANAGER, UserRole.ADMIN)
 
     # Agents can only update their own assigned leads
-    if current_user.role == UserRole.AGENT and not is_assigned_agent and not is_primary_owner:
+    if current_user.role == UserRole.SALES_EXECUTIVE and not is_assigned_agent and not is_primary_owner:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="You can only update leads assigned to you",
@@ -745,7 +747,7 @@ async def change_stage(
     if lead.status != LeadStatus.ACTIVE:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Cannot change stage of a lead with status '{lead.status.value}'",
+            detail=f"Cannot change stage of a lead with status '{lead.status}'",
         )
 
     old_stage = lead.stage
@@ -1047,7 +1049,7 @@ async def request_grace_period(
     active manager to approve it externally (this endpoint accepts their
     approval via the optional manager_approved flag in the payload).
 
-    Logs to GracePeriodLog and updates lead.grace_period_count_this_quarter.
+    Logs to GracePeriodLog and updates lead.grace_extension_count.
     """
     lead = await _get_lead_or_404(lead_id, db)
 
@@ -1057,7 +1059,7 @@ async def request_grace_period(
     quarter_str = f"{now.year}-Q{quarter_num}"
 
     # Check how many grace periods already granted THIS quarter
-    if lead.grace_period_count_this_quarter >= 1:
+    if lead.grace_extension_count >= 1:
         # Already used their free extension — check if this is manager-approved
         if current_user.role not in (UserRole.MANAGER, UserRole.ADMIN):
             raise HTTPException(
@@ -1067,7 +1069,7 @@ async def request_grace_period(
                         f"Grace period limit reached for this quarter ({quarter_str}). "
                         "A Manager or Admin must approve additional extensions."
                     ),
-                    "count_this_quarter": lead.grace_period_count_this_quarter,
+                    "count_this_quarter": lead.grace_extension_count,
                     "quarter": quarter_str,
                 },
             )
@@ -1096,7 +1098,7 @@ async def request_grace_period(
     else:
         lead.sla_deadline = now + timedelta(hours=payload.extension_hours)
 
-    lead.grace_period_count_this_quarter += 1
+    lead.grace_extension_count += 1
     lead.grace_period_last_granted_at = now
 
     await _log_activity(
@@ -1121,7 +1123,7 @@ async def request_grace_period(
     return {
         "detail": f"Grace period of {payload.extension_hours} hours granted",
         "new_sla_deadline": lead.sla_deadline.isoformat(),
-        "count_this_quarter": lead.grace_period_count_this_quarter,
+        "count_this_quarter": lead.grace_extension_count,
         "quarter": quarter_str,
     }
 
@@ -1151,7 +1153,7 @@ async def get_activity_log(
 
     # Access control
     if (
-        current_user.role == UserRole.AGENT
+        current_user.role == UserRole.SALES_EXECUTIVE
         and str(lead.assigned_agent_id) != str(current_user.id)
     ):
         raise HTTPException(
@@ -1226,7 +1228,7 @@ async def log_activity(
         activity_type=payload.activity_type,
         performed_by_id=current_user.id,
         description=payload.description,
-        activity_activity_metadata=payload.activity_metadata,
+        activity_metadata=payload.activity_metadata,
         is_meaningful_contact=payload.is_meaningful_contact,
     )
     db.add(log_entry)
@@ -1243,3 +1245,24 @@ async def log_activity(
     await db.refresh(log_entry)
 
     return ActivityLogResponse.model_validate(log_entry)
+
+
+# ─── POST /phone/normalize ────────────────────────────────────────────────────────
+
+@router.post(
+    "/phone/normalize",
+    response_model=PhoneNormalizationResponse,
+    summary="Normalize a phone number using python-phonenumbers",
+    status_code=status.HTTP_200_OK,
+)
+async def normalize_phone_endpoint(
+    payload: PhoneInput,
+    current_user: User = Depends(get_current_user),
+) -> PhoneNormalizationResponse:
+    """
+    Validates and normalizes a given phone number.
+    Uses the app.pipeline.phone_transformer utility.
+    """
+    from app.pipeline.phone_transformer import normalize_phone
+    result = normalize_phone(payload.phone, payload.default_region or "IN")
+    return PhoneNormalizationResponse(**result)

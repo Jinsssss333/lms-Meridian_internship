@@ -55,13 +55,10 @@ async def seed():
             hashed_password=get_password_hash("Admin@123456"),
             role=UserRole.ADMIN,
             is_active=True,
-            team_id=default_team.id,
-            max_active_leads=9999,
+            team_id=None,
+            max_active_leads_cap=9999,
         )
         db.add(admin)
-
-        # Update team TL to admin
-        default_team.tl_id = admin.id
 
         await db.commit()
         print("✅ Seed complete!")
