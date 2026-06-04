@@ -134,7 +134,7 @@ async def create_user(
         hashed_password=get_password_hash(payload.password),
         role=payload.role,
         team_id=payload.team_id,
-        max_active_leads=payload.max_active_leads,
+        max_active_leads_cap=payload.max_active_leads_cap,
     )
     db.add(new_user)
     await db.commit()
@@ -364,3 +364,264 @@ async def deactivate_user(
         f"🔒 User explicitly deactivated: {user.email} by {current_user.email}"
     )
     return {"detail": f"User {user.email} has been deactivated successfully"}
+
+
+# ─── GET /users/{id}/performance ─────────────────────────────────────────────────
+
+
+@router.get(
+    "/{user_id}/performance",
+    response_model=dict,
+    summary="Get performance scores for an agent (agent sees own, TL sees team)",
+    status_code=status.HTTP_200_OK,
+)
+async def get_agent_performance(
+    user_id: UUID,
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=12, ge=1, le=52, description="Weeks of history (max 52)"),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> dict:
+    """
+    Return AgentPerformanceScore rows (one per week) for the given agent.
+
+    Access rules:
+    - An agent can only view their own performance data.
+    - A TL can view performance data for agents in their team.
+    - Sales Head / Admin can view any agent's performance.
+    """
+    from app.models import AgentPerformanceScore
+
+    # Resolve target user
+    result = await db.execute(select(User).where(User.id == user_id))
+    target_user = result.scalar_one_or_none()
+    if not target_user:
+        raise HTTPException(status_code=404, detail=f"User {user_id} not found")
+
+    # Access control
+    if current_user.role == "Sales Executive":
+        # Agents can only see their own performance
+        if str(current_user.id) != str(user_id):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="You can only view your own performance data",
+            )
+    elif current_user.role == "TL":
+        # TL can see their own + direct team members
+        if str(current_user.id) != str(user_id):
+            if str(target_user.team_id) != str(current_user.team_id):
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="You can only view performance data for agents in your team",
+                )
+    # Admin / Sales Head / Manager can see all
+
+    query = (
+        select(AgentPerformanceScore)
+        .where(AgentPerformanceScore.agent_id == user_id)
+        .order_by(AgentPerformanceScore.week_start.desc())
+    )
+
+    count_result = await db.execute(select(func.count()).select_from(query.subquery()))
+    total = count_result.scalar_one()
+
+    offset = (page - 1) * page_size
+    rows_result = await db.execute(query.offset(offset).limit(page_size))
+    scores = rows_result.scalars().all()
+
+    return {
+        "agent_id": str(user_id),
+        "agent_name": f"{target_user.first_name} {target_user.last_name}",
+        "total": total,
+        "page": page,
+        "page_size": page_size,
+        "items": [
+            {
+                "id": str(s.id),
+                "week_start": s.week_start.isoformat() if s.week_start else None,
+                "contact_rate": s.contact_rate,
+                "conversion_rate": s.conversion_rate,
+                "avg_time_to_first_contact_mins": s.avg_time_to_first_contact_mins,
+                "sla_breach_count": s.sla_breach_count,
+                "followup_compliance_pct": s.followup_compliance_pct,
+                "composite_score": s.composite_score,
+                "routing_weight": s.routing_weight,
+                "created_at": s.created_at.isoformat() if s.created_at else None,
+            }
+            for s in scores
+        ],
+    }
+
+
+# ─── POST /users/{id}/leave ───────────────────────────────────────────────────────
+
+
+@router.post(
+    "/{user_id}/leave",
+    response_model=dict,
+    summary="Log a leave period for an agent (Manager+)",
+    status_code=status.HTTP_201_CREATED,
+)
+async def log_agent_leave(
+    user_id: UUID,
+    payload: dict,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_sales_head_plus),
+) -> dict:
+    """
+    Create a LeaveCalendar entry for an agent.
+    Manager/Sales Head/Admin only.
+
+    Required body:
+      - leave_start (ISO datetime): Start of leave period
+      - leave_end (ISO datetime): End of leave period
+
+    Optional:
+      - is_retroactive (bool, default=False): Whether this is a retroactive entry
+      - is_approved (bool, default=False): Pre-approve the leave
+    """
+    from app.models import LeaveCalendar
+    from datetime import datetime
+
+    # Validate target user exists
+    result = await db.execute(select(User).where(User.id == user_id))
+    target_user = result.scalar_one_or_none()
+    if not target_user:
+        raise HTTPException(status_code=404, detail=f"User {user_id} not found")
+
+    # Parse dates
+    start_raw = payload.get("leave_start")
+    end_raw = payload.get("leave_end")
+
+    if not start_raw:
+        raise HTTPException(status_code=422, detail="'leave_start' is required")
+    if not end_raw:
+        raise HTTPException(status_code=422, detail="'leave_end' is required")
+
+    try:
+        leave_start = datetime.fromisoformat(str(start_raw))
+        leave_end = datetime.fromisoformat(str(end_raw))
+    except ValueError:
+        raise HTTPException(
+            status_code=422,
+            detail="Invalid date format. Use ISO 8601 (e.g. 2026-06-15T09:00:00+05:30)",
+        )
+
+    if leave_end <= leave_start:
+        raise HTTPException(
+            status_code=422,
+            detail="'leave_end' must be after 'leave_start'",
+        )
+
+    is_retroactive = bool(payload.get("is_retroactive", False))
+    is_approved = bool(payload.get("is_approved", False))
+
+    leave = LeaveCalendar(
+        agent_id=user_id,
+        leave_start=leave_start,
+        leave_end=leave_end,
+        approved_by_id=current_user.id if is_approved else None,
+        is_approved=is_approved,
+        is_retroactive=is_retroactive,
+    )
+    db.add(leave)
+    await db.commit()
+    await db.refresh(leave)
+
+    logger.info(
+        f"📅 Leave logged for user {user_id} ({leave_start.date()} → {leave_end.date()}) "
+        f"by {current_user.email}"
+    )
+    return {
+        "id": str(leave.id),
+        "agent_id": str(leave.agent_id),
+        "leave_start": leave.leave_start.isoformat(),
+        "leave_end": leave.leave_end.isoformat(),
+        "is_approved": leave.is_approved,
+        "is_retroactive": leave.is_retroactive,
+        "approved_by_id": str(leave.approved_by_id) if leave.approved_by_id else None,
+        "created_at": leave.created_at.isoformat() if leave.created_at else None,
+    }
+
+
+# ─── GET /users/{id}/leave ────────────────────────────────────────────────────────
+
+
+@router.get(
+    "/{user_id}/leave",
+    response_model=dict,
+    summary="Get leave calendar for an agent",
+    status_code=status.HTTP_200_OK,
+)
+async def get_agent_leave(
+    user_id: UUID,
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=25, ge=1, le=100),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> dict:
+    """
+    Retrieve the leave calendar for a given agent.
+
+    Access rules:
+    - Agents can view their own leave records.
+    - TL can view leaves for agents in their team.
+    - Sales Head / Admin can view any agent's leaves.
+    """
+    from app.models import LeaveCalendar
+
+    # Validate target user
+    result = await db.execute(select(User).where(User.id == user_id))
+    target_user = result.scalar_one_or_none()
+    if not target_user:
+        raise HTTPException(status_code=404, detail=f"User {user_id} not found")
+
+    # Access control
+    if current_user.role == "Sales Executive":
+        if str(current_user.id) != str(user_id):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="You can only view your own leave records",
+            )
+    elif current_user.role == "TL":
+        if str(current_user.id) != str(user_id):
+            if str(target_user.team_id) != str(current_user.team_id):
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="You can only view leave records for agents in your team",
+                )
+    # Admin / Sales Head / Manager see all
+
+    query = (
+        select(LeaveCalendar)
+        .where(LeaveCalendar.agent_id == user_id)
+        .order_by(LeaveCalendar.leave_start.desc())
+    )
+
+    count_result = await db.execute(select(func.count()).select_from(query.subquery()))
+    total = count_result.scalar_one()
+
+    offset = (page - 1) * page_size
+    rows_result = await db.execute(query.offset(offset).limit(page_size))
+    leaves = rows_result.scalars().all()
+
+    return {
+        "agent_id": str(user_id),
+        "agent_name": f"{target_user.first_name} {target_user.last_name}",
+        "total": total,
+        "page": page,
+        "page_size": page_size,
+        "items": [
+            {
+                "id": str(lv.id),
+                "leave_start": lv.leave_start.isoformat(),
+                "leave_end": lv.leave_end.isoformat(),
+                "is_approved": lv.is_approved,
+                "is_retroactive": lv.is_retroactive,
+                "approved_by_id": str(lv.approved_by_id) if lv.approved_by_id else None,
+                "created_at": lv.created_at.isoformat() if lv.created_at else None,
+            }
+            for lv in leaves
+        ],
+    }
+

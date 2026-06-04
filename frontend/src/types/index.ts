@@ -197,3 +197,149 @@ export interface SLAPolicy {
   updated_at: string;
 }
 
+// ---- New types from MeriBoy Agent Spec ----
+
+export type ContactLeadType = 'self_sourced' | 'assigned' | 'imported';
+
+export interface LeadSource {
+  id: string;
+  name: string;
+  default_followup_channel?: string;
+  daily_intake_cap?: number;
+  weekly_intake_cap?: number;
+  is_active: boolean;
+  created_at: string;
+}
+
+export interface LeadFor {
+  id: string;
+  name: string;
+  is_active: boolean;
+  created_at: string;
+}
+
+export interface Contact {
+  id: string;
+  lead_source_id?: string;
+  lead_for_id?: string;
+  lead_priority: 'High' | 'Medium' | 'Low';
+  lead_type: ContactLeadType;
+  contact_person: string;
+  company_name?: string;
+  mobile: string;
+  whatsapp?: string;
+  email?: string;
+  address?: string;
+  country?: string;
+  state?: string;
+  city?: string;
+  pincode?: string;
+  reference_person?: string;
+  reference_mobile?: string;
+  lead_status: string;
+  allocated_to_id?: string;
+  added_by_id?: string;
+  opted_out: boolean;
+  is_deleted: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface FollowUp {
+  id: string;
+  contact_id: string;
+  reporting_details: string;
+  status: string;
+  lead_status: string;
+  next_followup_date?: string;
+  is_overdue: boolean;
+  performed_by_id: string;
+  created_at: string;
+}
+
+export interface TaskCategory {
+  id: string;
+  name: string;
+  is_active: boolean;
+}
+
+export interface TaskLabel {
+  id: string;
+  name: string;
+  color: string;
+  is_active: boolean;
+}
+
+export interface ContactTask {
+  id: string;
+  title: string;
+  category_id?: string;
+  contact_id?: string;
+  start_date: string;
+  due_date?: string;
+  without_due_date: boolean;
+  assigned_to_id: string;
+  label_id?: string;
+  description?: string;
+  status: 'Incomplete' | 'Complete' | 'Overdue';
+  created_at: string;
+  updated_at: string;
+}
+
+export interface EmailTemplate {
+  id: string;
+  title: string;
+  subject: string;
+  body_html: string;
+  is_active: boolean;
+  created_at: string;
+}
+
+export interface WhatsAppTemplate {
+  id: string;
+  category: string;
+  title: string;
+  message: string;
+  is_active: boolean;
+  created_at: string;
+}
+
+export interface RolePermission {
+  role: string;
+  module: string;
+  can_view: boolean;
+  can_add: boolean;
+  can_edit: boolean;
+  can_delete: boolean;
+}
+
+export interface MenuAssignment {
+  role: string;
+  menu_key: string;
+  is_visible: boolean;
+  sort_order: number;
+}
+
+export interface AgentPerformanceScore {
+  id: string;
+  agent_id: string;
+  week_start: string;
+  contact_rate: number;
+  conversion_rate: number;
+  avg_time_to_first_contact_mins: number;
+  sla_breach_count: number;
+  followup_compliance_pct: number;
+  composite_score: number;
+  routing_weight: number;
+}
+
+export interface LeaveCalendar {
+  id: string;
+  agent_id: string;
+  leave_start: string;
+  leave_end: string;
+  approved_by_id?: string;
+  is_approved: boolean;
+  is_retroactive: boolean;
+  created_at: string;
+}

@@ -18,47 +18,49 @@ export default function SettingsPage() {
   });
 
   return (
-    <div className="page-wrapper">
-      <div className="page-header">
+    <div className="page-wrapper animate-fade-in" style={{ padding: '32px 40px' }}>
+      <div style={{ marginBottom: 32, display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between' }}>
         <div>
-          <h1 className="page-title">Settings</h1>
-          <p className="page-subtitle">SLA policies · Webhook endpoints · System configuration</p>
+          <h1 style={{ fontSize: 28, fontWeight: 800, letterSpacing: '-0.02em', color: 'var(--text-primary)', marginBottom: 6 }}>
+            Settings
+          </h1>
+          <p style={{ fontSize: 14, color: 'var(--text-secondary)' }}>SLA policies · Webhook endpoints · System configuration</p>
         </div>
       </div>
 
       {/* SLA Policies */}
-      <div className="settings-section">
-        <div className="settings-section__header">
-          <Clock size={16} />
-          <h2>SLA Policies</h2>
+      <div className="glass-card-static" style={{ padding: 32, marginBottom: 32 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 24 }}>
+          <Clock size={20} color="var(--text-secondary)" />
+          <h2 style={{ fontSize: 18, fontWeight: 700, color: 'var(--text-primary)' }}>SLA Policies</h2>
         </div>
-        <div className="data-card">
-          <table className="report-table">
+        <div style={{ overflow: 'hidden', border: '1px solid var(--border)', borderRadius: 'var(--radius-lg)' }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
             <thead>
-              <tr>
-                <th>Stage</th>
-                <th>Lead Type</th>
-                <th>Max Hours</th>
-                <th>Agent Escalation</th>
-                <th>TL Escalation</th>
-                <th>Head Escalation</th>
-                <th>Active</th>
+              <tr style={{ background: 'var(--bg-input)', borderBottom: '1px solid var(--border)' }}>
+                <th style={{ padding: '16px 24px', fontSize: 12, textTransform: 'uppercase', color: 'var(--text-muted)', fontWeight: 700 }}>Stage</th>
+                <th style={{ padding: '16px 24px', fontSize: 12, textTransform: 'uppercase', color: 'var(--text-muted)', fontWeight: 700 }}>Lead Type</th>
+                <th style={{ padding: '16px 24px', fontSize: 12, textTransform: 'uppercase', color: 'var(--text-muted)', fontWeight: 700 }}>Max Hours</th>
+                <th style={{ padding: '16px 24px', fontSize: 12, textTransform: 'uppercase', color: 'var(--text-muted)', fontWeight: 700 }}>Agent Escalation</th>
+                <th style={{ padding: '16px 24px', fontSize: 12, textTransform: 'uppercase', color: 'var(--text-muted)', fontWeight: 700 }}>TL Escalation</th>
+                <th style={{ padding: '16px 24px', fontSize: 12, textTransform: 'uppercase', color: 'var(--text-muted)', fontWeight: 700 }}>Head Escalation</th>
+                <th style={{ padding: '16px 24px', fontSize: 12, textTransform: 'uppercase', color: 'var(--text-muted)', fontWeight: 700 }}>Active</th>
               </tr>
             </thead>
             <tbody>
               {(slaPolicies ?? []).length === 0 ? (
-                <tr><td colSpan={7} className="table-empty">No SLA policies configured</td></tr>
+                <tr><td colSpan={7} style={{ padding: 40, textAlign: 'center', color: 'var(--text-muted)' }}>No SLA policies configured</td></tr>
               ) : (
                 (slaPolicies ?? []).map(p => (
-                  <tr key={p.id}>
-                    <td><strong>{p.stage}</strong></td>
-                    <td>{p.lead_type ?? 'All'}</td>
-                    <td>{p.max_hours}h</td>
-                    <td>{p.escalation_agent_hours ? `${p.escalation_agent_hours}h` : '—'}</td>
-                    <td>{p.escalation_tl_hours ? `${p.escalation_tl_hours}h` : '—'}</td>
-                    <td>{p.escalation_head_hours ? `${p.escalation_head_hours}h` : '—'}</td>
-                    <td>
-                      <span className={`status-dot ${p.is_active ? 'status-dot--active' : 'status-dot--inactive'}`}>
+                  <tr key={p.id} style={{ borderBottom: '1px solid var(--border)' }}>
+                    <td style={{ padding: '16px 24px', color: 'var(--text-primary)' }}><strong>{p.stage}</strong></td>
+                    <td style={{ padding: '16px 24px', color: 'var(--text-secondary)' }}>{p.lead_type ?? 'All'}</td>
+                    <td style={{ padding: '16px 24px', color: 'var(--text-secondary)' }}>{p.max_hours}h</td>
+                    <td style={{ padding: '16px 24px', color: 'var(--text-secondary)' }}>{p.escalation_agent_hours ? `${p.escalation_agent_hours}h` : '—'}</td>
+                    <td style={{ padding: '16px 24px', color: 'var(--text-secondary)' }}>{p.escalation_tl_hours ? `${p.escalation_tl_hours}h` : '—'}</td>
+                    <td style={{ padding: '16px 24px', color: 'var(--text-secondary)' }}>{p.escalation_head_hours ? `${p.escalation_head_hours}h` : '—'}</td>
+                    <td style={{ padding: '16px 24px' }}>
+                      <span className={p.is_active ? 'badge badge-active' : 'badge badge-none'}>
                         {p.is_active ? 'Active' : 'Off'}
                       </span>
                     </td>
@@ -71,26 +73,41 @@ export default function SettingsPage() {
       </div>
 
       {/* Webhooks */}
-      <div className="settings-section">
-        <div className="settings-section__header">
-          <Webhook size={16} />
-          <h2>Webhook Endpoints</h2>
+      <div className="glass-card-static" style={{ padding: 32, marginBottom: 32 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 24 }}>
+          <Webhook size={20} color="var(--text-secondary)" />
+          <h2 style={{ fontSize: 18, fontWeight: 700, color: 'var(--text-primary)' }}>Webhook Endpoints</h2>
         </div>
-        <div className="data-card">
-          <table className="report-table">
+        <div style={{ overflow: 'hidden', border: '1px solid var(--border)', borderRadius: 'var(--radius-lg)' }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
             <thead>
-              <tr><th>Name</th><th>URL</th><th>Events</th><th>Active</th></tr>
+              <tr style={{ background: 'var(--bg-input)', borderBottom: '1px solid var(--border)' }}>
+                <th style={{ padding: '16px 24px', fontSize: 12, textTransform: 'uppercase', color: 'var(--text-muted)', fontWeight: 700 }}>Name</th>
+                <th style={{ padding: '16px 24px', fontSize: 12, textTransform: 'uppercase', color: 'var(--text-muted)', fontWeight: 700 }}>URL</th>
+                <th style={{ padding: '16px 24px', fontSize: 12, textTransform: 'uppercase', color: 'var(--text-muted)', fontWeight: 700 }}>Events</th>
+                <th style={{ padding: '16px 24px', fontSize: 12, textTransform: 'uppercase', color: 'var(--text-muted)', fontWeight: 700 }}>Active</th>
+              </tr>
             </thead>
             <tbody>
               {((webhooks as any)?.items ?? []).length === 0 ? (
-                <tr><td colSpan={4} className="table-empty">No webhooks registered</td></tr>
+                <tr><td colSpan={4} style={{ padding: 40, textAlign: 'center', color: 'var(--text-muted)' }}>No webhooks registered</td></tr>
               ) : (
                 ((webhooks as any)?.items ?? []).map((w: any) => (
-                  <tr key={w.id}>
-                    <td>{w.name}</td>
-                    <td><code className="url-code">{w.url}</code></td>
-                    <td><div className="events-list">{(w.events ?? []).map((e: string) => <span key={e} className="event-tag">{e}</span>)}</div></td>
-                    <td><span className={`status-dot ${w.is_active ? 'status-dot--active' : 'status-dot--inactive'}`}>{w.is_active ? 'Active' : 'Off'}</span></td>
+                  <tr key={w.id} style={{ borderBottom: '1px solid var(--border)' }}>
+                    <td style={{ padding: '16px 24px', color: 'var(--text-primary)', fontWeight: 600 }}>{w.name}</td>
+                    <td style={{ padding: '16px 24px' }}>
+                      <code style={{ background: 'var(--bg-input)', padding: '4px 8px', borderRadius: '4px', fontSize: 12, color: 'var(--text-secondary)' }}>{w.url}</code>
+                    </td>
+                    <td style={{ padding: '16px 24px' }}>
+                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                        {(w.events ?? []).map((e: string) => (
+                          <span key={e} className="badge badge-none">{e}</span>
+                        ))}
+                      </div>
+                    </td>
+                    <td style={{ padding: '16px 24px' }}>
+                      <span className={w.is_active ? 'badge badge-active' : 'badge badge-none'}>{w.is_active ? 'Active' : 'Off'}</span>
+                    </td>
                   </tr>
                 ))
               )}
@@ -100,36 +117,29 @@ export default function SettingsPage() {
       </div>
 
       {/* System Info */}
-      <div className="settings-section">
-        <div className="settings-section__header">
-          <Sliders size={16} />
-          <h2>System Configuration</h2>
+      <div className="glass-card-static" style={{ padding: 32, marginBottom: 32 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 24 }}>
+          <Sliders size={20} color="var(--text-secondary)" />
+          <h2 style={{ fontSize: 18, fontWeight: 700, color: 'var(--text-primary)' }}>System Configuration</h2>
         </div>
-        <div className="config-grid">
-          <div className="config-item">
-            <span className="config-label">Fuzzy Match Threshold</span>
-            <span className="config-value">≥ 90% Levenshtein</span>
-          </div>
-          <div className="config-item">
-            <span className="config-label">Paid Lead SLA</span>
-            <span className="config-value">5 minutes (flag red at 1h)</span>
-          </div>
-          <div className="config-item">
-            <span className="config-label">Grace Period Limit</span>
-            <span className="config-value">1 per lead per quarter</span>
-          </div>
-          <div className="config-item">
-            <span className="config-label">HOT Lead Threshold</span>
-            <span className="config-value">Score ≥ 85</span>
-          </div>
-          <div className="config-item">
-            <span className="config-label">Assignment Formula</span>
-            <span className="config-value">Weight × P<sub>team</sub> (Performance-Weighted RR)</span>
-          </div>
-          <div className="config-item">
-            <span className="config-label">Daily Digest</span>
-            <span className="config-value">7:00 AM IST (Celery Beat)</span>
-          </div>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 16 }}>
+          {[
+            { label: 'Fuzzy Match Threshold', value: '≥ 90% Levenshtein' },
+            { label: 'Paid Lead SLA', value: '5 minutes (flag red at 1h)' },
+            { label: 'Grace Period Limit', value: '1 per lead per quarter' },
+            { label: 'HOT Lead Threshold', value: 'Score ≥ 85' },
+            { label: 'Assignment Formula', value: 'Weight × P(team) (Performance-Weighted RR)' },
+            { label: 'Daily Digest', value: '7:00 AM IST (Celery Beat)' },
+          ].map((item, i) => (
+            <div key={i} style={{ padding: 16, border: '1px solid var(--border)', borderRadius: 'var(--radius-lg)', background: 'var(--bg-input)' }}>
+              <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 4 }}>
+                {item.label}
+              </div>
+              <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--text-primary)' }}>
+                {item.value}
+              </div>
+            </div>
+          ))}
         </div>
       </div>
     </div>

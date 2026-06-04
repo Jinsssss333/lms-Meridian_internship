@@ -196,4 +196,22 @@ export const leadsApi = {
     })
     return data
   },
+
+  /** Override lead score */
+  scoreOverride: async (id: string, newScore: number, reason: string): Promise<Lead> => {
+    const { data } = await apiClient.post<any>(`/leads/${id}/score-override`, {
+      new_score: newScore,
+      reason,
+    })
+    return data.lead
+  },
+
+  /** Rollback lead stage */
+  rollbackStage: async (id: string, stage: string, reason: string): Promise<Lead> => {
+    const { data } = await apiClient.post<any>(`/leads/${id}/rollback-stage`, {
+      stage,
+      reason,
+    })
+    return data.lead
+  },
 }

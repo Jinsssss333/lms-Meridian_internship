@@ -73,7 +73,10 @@ export default function ScoreOverrideModal({ lead, onClose, onSubmit }: ScoreOve
                 min="0" max="100"
                 className="form-input"
                 value={score}
-                onChange={e => setScore(e.target.value ? Number(e.target.value) : '')}
+                onChange={e => {
+                  const val = parseInt(e.target.value, 10);
+                  setScore(isNaN(val) ? '' : Math.max(0, Math.min(100, val)));
+                }}
                 required
                 autoFocus
               />

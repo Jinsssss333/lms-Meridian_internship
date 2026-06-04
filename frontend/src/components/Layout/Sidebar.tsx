@@ -3,6 +3,7 @@ import {
   LayoutDashboard, Users, UserCheck, BarChart3,
   GitBranch, Settings, ChevronLeft, ChevronRight,
   LogOut, Shield, Zap, UsersRound,
+  RefreshCw, Send, Calendar, CheckSquare, Tag, Bookmark, Mail, MessageCircle, Globe, Target, Menu,
 } from 'lucide-react'
 import { useAuth } from '../../hooks/useAuth'
 
@@ -20,6 +21,7 @@ interface NavItem {
 
 interface NavSection {
   title:  string
+  roles?: string[]
   items:  NavItem[]
 }
 
@@ -28,7 +30,31 @@ const navSections: NavSection[] = [
     title: 'Main',
     items: [
       { label: 'Dashboard', icon: LayoutDashboard, to: '/dashboard' },
-      { label: 'Leads',     icon: UserCheck,        to: '/leads' },
+    ],
+  },
+  {
+    title: 'Leads',
+    items: [
+      { label: 'All Leads',         icon: UserCheck,   to: '/leads' },
+      { label: 'Fresh Followup',    icon: Zap,         to: '/leads/fresh' },
+      { label: 'Repeat Followup',   icon: RefreshCw,   to: '/leads/repeat' },
+      { label: 'Bulk Followup',     icon: Send,        to: '/leads/bulk' },
+      { label: 'My Today Followup', icon: Calendar,    to: '/leads/today' },
+    ],
+  },
+  {
+    title: 'Tasks',
+    items: [
+      { label: 'Tasks List',    icon: CheckSquare, to: '/tasks' },
+      { label: 'Task Category', icon: Tag,         to: '/tasks/categories' },
+      { label: 'Label Master',  icon: Bookmark,    to: '/tasks/labels' },
+    ],
+  },
+  {
+    title: 'Templates',
+    items: [
+      { label: 'Email Templates',    icon: Mail,          to: '/templates/email' },
+      { label: 'WhatsApp Templates', icon: MessageCircle, to: '/templates/whatsapp' },
     ],
   },
   {
@@ -39,10 +65,21 @@ const navSections: NavSection[] = [
     ],
   },
   {
-    title: 'Admin',
+    title: 'Master',
+    roles: ['Admin', 'Sales Head', 'Manager'],
     items: [
-      { label: 'Users', icon: Users,     to: '/admin/users', roles: ['Admin', 'Sales Head'] },
-      { label: 'Teams', icon: UsersRound, to: '/admin/teams', roles: ['Admin', 'Sales Head'] },
+      { label: 'Lead Source', icon: Globe,  to: '/master/lead-sources' },
+      { label: 'Lead For',    icon: Target, to: '/master/lead-for' },
+    ],
+  },
+  {
+    title: 'Admin',
+    roles: ['Admin'],
+    items: [
+      { label: 'Users',                icon: Users,      to: '/admin/users' },
+      { label: 'Teams',                icon: UsersRound, to: '/admin/teams' },
+      { label: 'Assign Functionality', icon: Shield,     to: '/admin/permissions' },
+      { label: 'Assign Menu',          icon: Menu,       to: '/admin/menu' },
     ],
   },
 ]
@@ -77,6 +114,10 @@ export default function Sidebar({ collapsed, onToggle }: SidebarProps) {
     await logout()
     navigate('/login')
   }
+
+  const visibleSections = navSections.filter(section =>
+    !section.roles || (user && section.roles.includes(user.role as string))
+  )
 
   return (
     <aside style={{
@@ -171,7 +212,7 @@ export default function Sidebar({ collapsed, onToggle }: SidebarProps) {
 
       {/* Navigation */}
       <nav style={{ flex: 1, overflowY: 'auto', padding: '10px 8px' }}>
-        {navSections.map((section) => {
+        {visibleSections.map((section) => {
           const visibleItems = section.items.filter(item =>
             !item.roles || (user && item.roles.includes(user.role as string))
           )

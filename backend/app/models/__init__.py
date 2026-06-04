@@ -535,3 +535,220 @@ class GracePeriodLog(Base):
     quarter = Column(String(10), nullable=False, comment="e.g. 2026-Q2")
     reason = Column(Text, nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+# ─── Lead Source Master ────────────────────────────────────────────────────────
+class LeadSourceMaster(Base):
+    __tablename__ = "lead_source_master"
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    name = Column(String(255), nullable=False, unique=True)
+    default_followup_channel = Column(String(50), nullable=True)  # call/whatsapp/email
+    daily_intake_cap = Column(Integer, nullable=True)
+    weekly_intake_cap = Column(Integer, nullable=True)
+    is_active = Column(Boolean, default=True, nullable=False)
+    created_by_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+# ─── Lead For Master ───────────────────────────────────────────────────────────
+class LeadForMaster(Base):
+    __tablename__ = "lead_for_master"
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    name = Column(String(255), nullable=False, unique=True)
+    is_active = Column(Boolean, default=True, nullable=False)
+    created_by_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+# ─── Email Templates ──────────────────────────────────────────────────────────
+class EmailTemplate(Base):
+    __tablename__ = "email_templates"
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    title = Column(String(255), nullable=False)
+    subject = Column(String(500), nullable=False)
+    body_html = Column(Text, nullable=False)
+    is_active = Column(Boolean, default=True)
+    created_by_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+# ─── WhatsApp Templates ───────────────────────────────────────────────────────
+class WhatsAppTemplate(Base):
+    __tablename__ = "whatsapp_templates"
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    category = Column(String(100), nullable=False)
+    title = Column(String(255), nullable=False)
+    message = Column(Text, nullable=False)
+    is_active = Column(Boolean, default=True)
+    created_by_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+# ─── Role Permissions ─────────────────────────────────────────────────────────
+class RolePermission(Base):
+    __tablename__ = "role_permissions"
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    role = Column(String(50), nullable=False)
+    module = Column(String(100), nullable=False)
+    can_view = Column(Boolean, default=False)
+    can_add = Column(Boolean, default=False)
+    can_edit = Column(Boolean, default=False)
+    can_delete = Column(Boolean, default=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+    __table_args__ = (UniqueConstraint("role", "module", name="uq_role_module"),)
+
+# ─── Menu Assignments ─────────────────────────────────────────────────────────
+class MenuAssignment(Base):
+    __tablename__ = "menu_assignments"
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    role = Column(String(50), nullable=False)
+    menu_key = Column(String(100), nullable=False)
+    is_visible = Column(Boolean, default=True)
+    sort_order = Column(Integer, default=0)
+    __table_args__ = (UniqueConstraint("role", "menu_key", name="uq_menu_role_key"),)
+
+# ─── Contacts ─────────────────────────────────────────────────────────────────
+class Contact(Base):
+    __tablename__ = "contacts"
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    lead_source_id = Column(UUID(as_uuid=True), ForeignKey("lead_source_master.id"), nullable=True)
+    lead_for_id = Column(UUID(as_uuid=True), ForeignKey("lead_for_master.id"), nullable=True)
+    lead_priority = Column(String(20), default="Medium")
+    lead_type = Column(String(20), default="self_sourced")
+    contact_person = Column(String(255), nullable=False)
+    company_name = Column(String(255), nullable=True)
+    mobile = Column(String(20), nullable=False)
+    whatsapp = Column(String(20), nullable=True)
+    email = Column(String(255), nullable=True)
+    address = Column(Text, nullable=True)
+    country = Column(String(100), nullable=True)
+    state = Column(String(100), nullable=True)
+    city = Column(String(100), nullable=True)
+    pincode = Column(String(20), nullable=True)
+    reference_person = Column(String(255), nullable=True)
+    reference_mobile = Column(String(20), nullable=True)
+    business_card_path = Column(String(500), nullable=True)
+    email_template_id = Column(UUID(as_uuid=True), ForeignKey("email_templates.id"), nullable=True)
+    whatsapp_template_id = Column(UUID(as_uuid=True), ForeignKey("whatsapp_templates.id"), nullable=True)
+    lead_status = Column(String(30), default="Open")
+    allocated_to_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
+    added_by_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
+    opted_out = Column(Boolean, default=False)
+    is_deleted = Column(Boolean, default=False)
+    timezone = Column(String(100), nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+# ─── Follow-ups ───────────────────────────────────────────────────────────────
+class FollowUp(Base):
+    __tablename__ = "followups"
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    contact_id = Column(UUID(as_uuid=True), ForeignKey("contacts.id"), nullable=False)
+    reporting_details = Column(Text, nullable=False)
+    status = Column(String(50), nullable=False)
+    lead_status = Column(String(30), nullable=False)
+    next_followup_date = Column(DateTime(timezone=True), nullable=True)
+    email_template_id = Column(UUID(as_uuid=True), ForeignKey("email_templates.id"), nullable=True)
+    whatsapp_template_id = Column(UUID(as_uuid=True), ForeignKey("whatsapp_templates.id"), nullable=True)
+    performed_by_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
+    is_overdue = Column(Boolean, default=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+# ─── Callback Schedules ───────────────────────────────────────────────────────
+class CallbackSchedule(Base):
+    __tablename__ = "callback_schedules"
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    contact_id = Column(UUID(as_uuid=True), ForeignKey("contacts.id"), nullable=False)
+    agent_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
+    scheduled_at = Column(DateTime(timezone=True), nullable=False)
+    reminder_sent = Column(Boolean, default=False)
+    acknowledged = Column(Boolean, default=False)
+    outcome = Column(String(50), nullable=True)
+    miss_reason = Column(Text, nullable=True)
+    is_active = Column(Boolean, default=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+# ─── Task Category ────────────────────────────────────────────────────────────
+class TaskCategory(Base):
+    __tablename__ = "task_categories"
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    name = Column(String(255), nullable=False, unique=True)
+    is_active = Column(Boolean, default=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+# ─── Task Label ───────────────────────────────────────────────────────────────
+class TaskLabel(Base):
+    __tablename__ = "task_labels"
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    name = Column(String(100), nullable=False, unique=True)
+    color = Column(String(20), nullable=False)
+    is_active = Column(Boolean, default=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+# ─── Tasks ────────────────────────────────────────────────────────────────────
+class Task(Base):
+    __tablename__ = "tasks"
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    title = Column(String(500), nullable=False)
+    category_id = Column(UUID(as_uuid=True), ForeignKey("task_categories.id"), nullable=True)
+    contact_id = Column(UUID(as_uuid=True), ForeignKey("contacts.id"), nullable=True)
+    start_date = Column(DateTime(timezone=True), nullable=False)
+    due_date = Column(DateTime(timezone=True), nullable=True)
+    without_due_date = Column(Boolean, default=False)
+    assigned_to_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
+    label_id = Column(UUID(as_uuid=True), ForeignKey("task_labels.id"), nullable=True)
+    description = Column(Text, nullable=True)
+    status = Column(String(30), default="Incomplete")
+    created_by_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+# ─── Score Override Log ───────────────────────────────────────────────────────
+class ScoreOverrideLog(Base):
+    __tablename__ = "score_override_log"
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    lead_id = Column(UUID(as_uuid=True), ForeignKey("leads.id"), nullable=False)
+    changed_by_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
+    old_score = Column(Integer, nullable=False)
+    new_score = Column(Integer, nullable=False)
+    reason = Column(Text, nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+# ─── Merge Audit Log ──────────────────────────────────────────────────────────
+class MergeAuditLog(Base):
+    __tablename__ = "merge_audit_log"
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    primary_id = Column(UUID(as_uuid=True), ForeignKey("leads.id"), nullable=False)
+    secondary_id = Column(UUID(as_uuid=True), nullable=False)
+    merged_by_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
+    fields_carried_over = Column(JSONB, nullable=False)
+    approval_note = Column(Text, nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+# ─── Agent Performance Scores ─────────────────────────────────────────────────
+class AgentPerformanceScore(Base):
+    __tablename__ = "agent_performance_scores"
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    agent_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
+    week_start = Column(DateTime(timezone=True), nullable=False)
+    contact_rate = Column(Float, default=0.0)
+    conversion_rate = Column(Float, default=0.0)
+    avg_time_to_first_contact_mins = Column(Float, default=0.0)
+    sla_breach_count = Column(Integer, default=0)
+    followup_compliance_pct = Column(Float, default=0.0)
+    composite_score = Column(Float, default=0.0)
+    routing_weight = Column(Float, default=1.0)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+# ─── Leave Calendar ───────────────────────────────────────────────────────────
+class LeaveCalendar(Base):
+    __tablename__ = "leave_calendar"
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    agent_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
+    leave_start = Column(DateTime(timezone=True), nullable=False)
+    leave_end = Column(DateTime(timezone=True), nullable=False)
+    approved_by_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
+    is_approved = Column(Boolean, default=False)
+    is_retroactive = Column(Boolean, default=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())

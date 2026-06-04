@@ -24,7 +24,7 @@ from sqlalchemy import select
 
 from app.config import settings
 from app.database import get_db
-from app.models import User
+from app.models import User, RolePermission
 
 # ─── Password hashing (bcrypt) ───────────────────────────────────────────────
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
@@ -267,3 +267,36 @@ require_tl_plus = get_current_active_user_with_scope("Admin", "Sales Head", "Man
 require_any_agent = get_current_active_user_with_scope(
     "Admin", "Sales Head", "Manager", "TL", "Sales Executive"
 )
+
+
+async def check_module_permission(
+    role: str,
+    module: str,
+    action: str,  # view/add/edit/delete
+    db: AsyncSession
+) -> bool:
+    """
+    Check whether the given role has the requested permission on a module.
+
+    Queries the role_permissions table for a (role, module) pair and returns
+    the value of the can_{action} column.
+
+    Args:
+        role:   The user's role string (e.g. 'TL', 'Sales Executive').
+        module: The module identifier (e.g. 'contacts', 'reports.sla').
+        action: One of 'view', 'add', 'edit', 'delete'.
+        db:     An active AsyncSession instance.
+
+    Returns:
+        True if the permission is granted, False if denied or not configured.
+    """
+    result = await db.execute(
+        select(RolePermission).where(
+            RolePermission.role == role,
+            RolePermission.module == module
+        )
+    )
+    perm = result.scalar_one_or_none()
+    if not perm:
+        return False
+    return getattr(perm, f"can_{action}", False)

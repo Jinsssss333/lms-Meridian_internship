@@ -5,7 +5,10 @@ import {
   AlertTriangle, CheckCircle, Activity, MessageSquare,
   UserPlus, ChevronRight, Star
 } from 'lucide-react';
-import { useLead, useLeadActivity, useChangeStage, useLogActivity } from '../hooks/useLeads';
+import {
+  useLead, useLeadActivity, useChangeStage, useLogActivity,
+  useScoreOverride, useRollbackStage
+} from '../hooks/useLeads';
 import { Badge } from '../components/UI/Badge';
 import { formatDistanceToNow, format } from 'date-fns';
 import toast from 'react-hot-toast';
@@ -32,6 +35,8 @@ export default function LeadDetailPage() {
   const { data: activityData } = useLeadActivity(id!);
   const changeStage = useChangeStage();
   const logActivity = useLogActivity();
+  const overrideScore = useScoreOverride();
+  const rollbackStage = useRollbackStage();
 
   const [newNote, setNewNote] = useState('');
   const [logType, setLogType] = useState('call_logged');
@@ -43,6 +48,15 @@ export default function LeadDetailPage() {
 
   const isOverdue = lead.paid_lead_flagged;
   const isSLABreached = lead.sla_breached;
+  
+  // Derived state from activity data
+  const isManualOverride = activityData?.some(
+    a => a.activity_type === 'SCORED' && a.activity_metadata?.override_by_role
+  );
+  
+  const hasRepeatedRollback = activityData?.some(
+    a => a.activity_type === 'NOTE_ADDED' && a.activity_metadata?.flag_type === 'repeated_rollback'
+  );
 
   async function handleStageChange(stage: string) {
     try {
@@ -71,13 +85,12 @@ export default function LeadDetailPage() {
 
   async function handleOverrideScore(newScore: number, justification: string) {
     try {
-      await logActivity.mutateAsync({
+      await overrideScore.mutateAsync({
         leadId: lead!.id,
-        activityType: 'note_added',
-        description: `Score manually overridden to ${newScore}. Reason: ${justification}`,
-        isMeaningfulContact: false,
+        newScore,
+        reason: justification,
       });
-      toast.success('Score overridden and justification logged');
+      toast.success('Score overridden and logged securely');
     } catch {
       toast.error('Failed to override score');
     }
@@ -85,14 +98,12 @@ export default function LeadDetailPage() {
 
   async function handleStageRollback(newStage: string, justification: string) {
     try {
-      await changeStage.mutateAsync({ leadId: lead!.id, stage: newStage });
-      await logActivity.mutateAsync({
+      await rollbackStage.mutateAsync({
         leadId: lead!.id,
-        activityType: 'note_added',
-        description: `Admin Rollback to ${newStage}. Reason: ${justification}`,
-        isMeaningfulContact: false,
+        stage: newStage,
+        reason: justification,
       });
-      toast.success('Stage rolled back');
+      toast.success(`Stage rolled back to ${newStage}`);
     } catch {
       toast.error('Failed to rollback stage');
     }
@@ -118,13 +129,24 @@ export default function LeadDetailPage() {
               <Badge type="status" value={lead.status} />
               <Badge type="tier" value={lead.lead_score_tier ?? 'cold'} />
               <Badge type="stage" value={lead.pipeline_stage ?? 'New'} />
+              {isManualOverride && (
+                <span style={{ fontSize: 11, fontWeight: 700, padding: '2px 6px', borderRadius: 4, background: 'var(--danger-muted)', color: 'var(--danger)' }}>
+                  Manual Override
+                </span>
+              )}
               <span className="detail-id">#{lead.id.slice(0, 8)}</span>
             </div>
           </div>
         </div>
       </div>
 
-      {/* SLA Alert Banner */}
+      {/* SLA & Rollback Alert Banners */}
+      {hasRepeatedRollback && (
+        <div className="alert-banner alert-banner--danger" style={{ marginBottom: 16 }}>
+          <AlertTriangle size={16} />
+          Sales Head Review Required: Lead has been forcefully rolled back multiple times.
+        </div>
+      )}
       {(isOverdue || isSLABreached) && (
         <div className={`alert-banner ${isOverdue ? 'alert-banner--danger' : 'alert-banner--warning'}`}>
           <AlertTriangle size={16} />

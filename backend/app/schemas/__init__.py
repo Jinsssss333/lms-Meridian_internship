@@ -63,7 +63,7 @@ class UserUpdate(BaseModel):
     phone: Optional[str] = None
     role: Optional[UserRole] = None
     team_id: Optional[UUID] = None
-    max_active_leads_cap: Optional[int] = None
+    max_active_leads_cap: Optional[int] = Field(default=None, ge=1, le=500)
     is_active: Optional[bool] = None
 
 

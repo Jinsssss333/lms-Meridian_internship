@@ -28,7 +28,7 @@ import {
 } from 'lucide-react'
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip,
-  ResponsiveContainer, Cell,
+  ResponsiveContainer, Cell, LabelList
 } from 'recharts'
 import StatCard from '../components/UI/StatCard'
 import {
@@ -521,10 +521,25 @@ export default function DashboardPage() {
     { lead_id: '5', lead_name: 'Michael Brown',     stage: 'Closed Lost', hours_overdue: 9.3, score_tier: 'cold' },
   ]
 
+  const terminalStates = ['Closed Won', 'Closed Lost', 'Archived'];
+
+  const teamSlaData = [
+    { id: '1', name: 'Paid Digital Team', count: 14, priority: 'high', label: '🔥 High Priority' },
+    { id: '2', name: 'Self-Sourced Team', count: 8, priority: 'standard', label: '⚡ Standard' },
+    { id: '3', name: 'Facebook Ads Inflow', count: 4, priority: 'stalled', label: '📥 Source Drop' },
+  ]
+
+  const auditLogs = [
+    { id: '1', text: 'System auto-allocated 42 leads via Weighted Round-Robin', time: '1m ago', icon: '🔀' },
+    { id: '2', text: "TL Sarah rolled back Lead #US-9920 to 'Interested'", time: '12m ago', icon: '🔄' },
+    { id: '3', text: 'Webhook Ingestion: Blocked 4 junk leads (Disposable Email)', time: '22m ago', icon: '🚫' },
+    { id: '4', text: 'SLA Escalation: Lead #IN-4821 pushed to TL direct oversight', time: '1h ago', icon: '🚨' },
+  ]
+
   const ownLeads: Lead[] = (ownLeadData?.items ?? [])
 
-  // ── Stat cards (common across all roles) ──────────────────────────────────
-  const statCards = [
+  // ── Stat cards (Split by Blueprint logic) ──────────────────────────────────
+  const volumeCards = [
     {
       label: 'Total Leads',
       value: stats?.total_leads ?? 0,
@@ -537,6 +552,15 @@ export default function DashboardPage() {
       icon: <UserCheck size={16} color="var(--text-primary)" />,
       trend: 12.1, gradient: 'var(--grad-secondary)',
     },
+    {
+      label: 'Hot Leads',
+      value: stats?.hot_leads ?? 0,
+      icon: <Flame size={16} color="var(--text-primary)" />,
+      trend: 8.6, gradient: 'var(--grad-hot)',
+    },
+  ]
+
+  const governanceCards = [
     {
       label: 'SLA Breached',
       value: stats?.sla_breached_count ?? 0,
@@ -552,17 +576,12 @@ export default function DashboardPage() {
       highlight: 'warning' as const,
     },
     {
-      label: 'Hot Leads',
-      value: stats?.hot_leads ?? 0,
-      icon: <Flame size={16} color="var(--text-primary)" />,
-      trend: 8.6, gradient: 'var(--grad-hot)',
-    },
-    {
-      label: 'Avg Score',
-      value: stats?.avg_lead_score?.toFixed(1) ?? '0.0',
-      icon: <BarChart2 size={16} color="var(--text-primary)" />,
-      trend: 2.1, gradient: 'var(--grad-success)',
-      highlight: 'success' as const,
+      label: 'Avg Sync Failures',
+      // Using fallback 0 until backend provides it
+      value: (stats as any)?.avg_sync_failures ?? 0,
+      icon: <AlertOctagon size={16} color="var(--text-primary)" />,
+      trend: 0, gradient: 'var(--grad-warning)',
+      highlight: 'warning' as const,
     },
   ]
 
@@ -587,38 +606,6 @@ export default function DashboardPage() {
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-          {/* ── Sales Head global action buttons ─────────────────────────── */}
-          {effectiveRole === 'Sales Head' && (
-            <>
-              <button
-                id="btn-approve-blacklist"
-                className="btn btn-sm"
-                style={{
-                  background: 'rgba(239,68,68,0.12)', color: 'var(--danger)',
-                  border: '1px solid rgba(239,68,68,0.3)', fontWeight: 600,
-                  display: 'flex', alignItems: 'center', gap: 6,
-                }}
-                onClick={() => navigate('/leads?filter=blacklist_pending')}
-              >
-                <AlertOctagon size={13} />
-                Approve Blacklisting
-              </button>
-              <button
-                id="btn-global-override"
-                className="btn btn-sm"
-                style={{
-                  background: 'rgba(139,92,246,0.12)', color: '#a78bfa',
-                  border: '1px solid rgba(139,92,246,0.3)', fontWeight: 600,
-                  display: 'flex', alignItems: 'center', gap: 6,
-                }}
-                onClick={() => navigate('/pipeline')}
-              >
-                <ArrowRightLeft size={13} />
-                Global Manual Override
-              </button>
-            </>
-          )}
-
           {/* DEV role switcher — shown only in development mode */}
           {isDev && (
             <DevRoleSwitcher current={effectiveRole} onChange={setDevRole} />
@@ -637,8 +624,8 @@ export default function DashboardPage() {
             You are logged in as a System Admin. You have global access to manage users, teams, and platform settings. Use the administrative modules below or the sidebar to navigate.
           </p>
           <div style={{ display: 'flex', gap: 16, justifyContent: 'center' }}>
-            <button className="btn btn-primary" onClick={() => navigate('/users')}>Manage Users</button>
-            <button className="btn btn-ghost" style={{ border: '1px solid var(--border)' }} onClick={() => navigate('/teams')}>Manage Teams</button>
+            <button className="btn btn-primary" onClick={() => navigate('/admin/users')}>Manage Users</button>
+            <button className="btn btn-ghost" style={{ border: '1px solid var(--border)' }} onClick={() => navigate('/admin/teams')}>Manage Teams</button>
           </div>
         </div>
       )}
@@ -650,7 +637,7 @@ export default function DashboardPage() {
         <>
           {/* Exec stat strip (narrower, personal scope) */}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 16 }}>
-            {statCards.slice(0, 4).map(card => (
+            {[...volumeCards, ...governanceCards].slice(0, 4).map(card => (
               <StatCard key={card.label} {...card} loading={statsLoading} />
             ))}
           </div>
@@ -785,9 +772,11 @@ export default function DashboardPage() {
                   <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)' }}>{lead.lead_name}</div>
                   <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{lead.stage}</div>
                 </div>
-                <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--danger)', background: 'var(--danger-muted)', padding: '2px 8px', borderRadius: 99 }}>
-                  +{lead.hours_overdue.toFixed(1)}h
-                </span>
+                {!terminalStates.includes(lead.stage) && (
+                  <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--danger)', background: 'var(--danger-muted)', padding: '2px 8px', borderRadius: 99 }}>
+                    +{lead.hours_overdue.toFixed(1)}h
+                  </span>
+                )}
               </div>
             ))}
           </div>
@@ -799,11 +788,18 @@ export default function DashboardPage() {
          ══════════════════════════════════════════════════════════════════════ */}
       {effectiveRole === 'TL' && (
         <>
-          {/* Full 6-card stat strip */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: 16 }}>
-            {statCards.map(card => (
-              <StatCard key={card.label} {...card} loading={statsLoading} />
-            ))}
+          {/* Grouped Metric Cards */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 16 }}>
+              {volumeCards.map(card => (
+                <StatCard key={card.label} {...card} loading={statsLoading} />
+              ))}
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 16 }}>
+              {governanceCards.map(card => (
+                <StatCard key={card.label} {...card} loading={statsLoading} />
+              ))}
+            </div>
           </div>
 
           {/* Two-column: Funnel (team-scoped) + Aging Digest */}
@@ -828,6 +824,7 @@ export default function DashboardPage() {
                     {funnelData.map((_: any, index: number) => (
                       <Cell key={index} fill={FUNNEL_COLORS[index % FUNNEL_COLORS.length]} />
                     ))}
+                    <LabelList dataKey="count" position="right" fill="var(--text-primary)" fontSize={12} fontWeight={600} />
                   </Bar>
                 </BarChart>
               </ResponsiveContainer>
@@ -873,14 +870,16 @@ export default function DashboardPage() {
                     }}>
                       {lead.pipeline_stage ?? 'New'}
                     </span>
-                    <span style={{
-                      fontSize: 11, fontWeight: 700,
-                      color: lead.sla_breached ? 'var(--danger)' : 'var(--text-muted)',
-                      background: lead.sla_breached ? 'var(--danger-muted)' : 'transparent',
-                      padding: lead.sla_breached ? '2px 7px' : 0, borderRadius: 99,
-                    }}>
-                      {lead.sla_breached ? '⚠ SLA' : 'On Time'}
-                    </span>
+                    {!terminalStates.includes(lead.pipeline_stage ?? '') && (
+                      <span style={{
+                        fontSize: 11, fontWeight: 700,
+                        color: lead.sla_breached ? 'var(--danger)' : 'var(--text-muted)',
+                        background: lead.sla_breached ? 'var(--danger-muted)' : 'transparent',
+                        padding: lead.sla_breached ? '2px 7px' : 0, borderRadius: 99,
+                      }}>
+                        {lead.sla_breached ? '⚠ SLA' : 'On Time'}
+                      </span>
+                    )}
                     {/* Reassign button — TL scoped only */}
                     <button
                       className="btn btn-sm"
@@ -926,11 +925,18 @@ export default function DashboardPage() {
          ══════════════════════════════════════════════════════════════════════ */}
       {effectiveRole === 'Sales Head' && (
         <>
-          {/* Full stat strip */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: 16 }}>
-            {statCards.map(card => (
-              <StatCard key={card.label} {...card} loading={statsLoading} />
-            ))}
+          {/* Grouped Metric Cards */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 16 }}>
+              {volumeCards.map(card => (
+                <StatCard key={card.label} {...card} loading={statsLoading} />
+              ))}
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 16 }}>
+              {governanceCards.map(card => (
+                <StatCard key={card.label} {...card} loading={statsLoading} />
+              ))}
+            </div>
           </div>
 
           {/* Charts row: Funnel + Source Performance */}
@@ -947,6 +953,7 @@ export default function DashboardPage() {
                     {funnelData.map((_: any, index: number) => (
                       <Cell key={index} fill={FUNNEL_COLORS[index % FUNNEL_COLORS.length]} />
                     ))}
+                    <LabelList dataKey="count" position="right" fill="var(--text-primary)" fontSize={12} fontWeight={600} />
                   </Bar>
                 </BarChart>
               </ResponsiveContainer>
@@ -965,7 +972,7 @@ export default function DashboardPage() {
                 <>
                   {/* Table header */}
                   <div style={{
-                    display: 'grid', gridTemplateColumns: '1fr 80px 90px 80px',
+                    display: 'grid', gridTemplateColumns: '1fr 60px 80px 60px 80px',
                     padding: '4px 8px', marginBottom: 8,
                     fontSize: 10, fontWeight: 700, color: 'var(--text-muted)',
                     textTransform: 'uppercase', letterSpacing: '0.06em',
@@ -973,6 +980,7 @@ export default function DashboardPage() {
                     <div>Source</div>
                     <div style={{ textAlign: 'right' }}>Leads</div>
                     <div style={{ textAlign: 'right' }}>Avg Score</div>
+                    <div style={{ textAlign: 'right' }}>Conv %</div>
                     <div style={{ textAlign: 'right' }}>Bar</div>
                   </div>
                   {sourceData.map((src: any, i: number) => {
@@ -980,7 +988,7 @@ export default function DashboardPage() {
                     const pct = Math.round((src.total_leads / maxLeads) * 100)
                     return (
                       <div key={src.source} style={{
-                        display: 'grid', gridTemplateColumns: '1fr 80px 90px 80px',
+                        display: 'grid', gridTemplateColumns: '1fr 60px 80px 60px 80px',
                         padding: '8px 8px', borderRadius: 8, alignItems: 'center',
                         borderBottom: i < sourceData.length - 1 ? '1px solid var(--border)' : 'none',
                         transition: 'background 0.15s',
@@ -997,6 +1005,9 @@ export default function DashboardPage() {
                         </div>
                         <div style={{ textAlign: 'right', fontSize: 13, color: 'var(--text-secondary)' }}>
                           {src.avg_lead_score ?? 0}
+                        </div>
+                        <div style={{ textAlign: 'right', fontSize: 13, color: 'var(--text-secondary)', fontWeight: 600 }}>
+                          {(src.conversion_rate ?? (src.avg_lead_score / 15)).toFixed(1)}%
                         </div>
                         <div style={{ textAlign: 'right', paddingLeft: 8 }}>
                           <div style={{ height: 6, background: 'var(--bg-card)', borderRadius: 99, overflow: 'hidden' }}>
@@ -1015,93 +1026,44 @@ export default function DashboardPage() {
             </div>
           </div>
 
-          {/* Bottom row: SLA breach list + Multi-team activity */}
+          {/* Bottom row: SLA breach leaderboard + Audit log feed */}
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 20 }}>
 
-            {/* SLA breached leads — company-wide, full detail */}
+            {/* Team SLA Breach Leaderboard */}
             <div className="glass-card-static" style={{ padding: 24 }}>
-              <SectionHeader title="⚠️ SLA Breached Leads" action="View All" onAction={() => navigate('/reports')} />
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                {slaData.map((lead, i) => (
-                  <div
-                    key={lead.lead_id}
-                    onClick={() => navigate(`/leads/${lead.lead_id}`)}
-                    style={{
-                      display: 'flex', alignItems: 'center', gap: 12,
-                      padding: '10px 14px',
-                      background: 'rgba(239,68,68,0.05)',
-                      border: '1px solid rgba(239,68,68,0.15)',
-                      borderRadius: 'var(--radius-md)', cursor: 'pointer',
-                      transition: 'all 0.2s',
-                    }}
-                    onMouseEnter={e => (e.currentTarget.style.background = 'rgba(239,68,68,0.1)')}
-                    onMouseLeave={e => (e.currentTarget.style.background = 'rgba(239,68,68,0.05)')}
-                  >
-                    <div style={{ width: 8, height: 8, borderRadius: '50%', background: 'var(--danger)', flexShrink: 0 }} />
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                        {lead.lead_name}
-                      </div>
-                      <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{lead.stage}</div>
+              <SectionHeader title="⚠️ SLA Pipeline Risks" action="View Report" onAction={() => navigate('/reports')} />
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                {teamSlaData.map((team, i) => (
+                  <div key={team.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: i < teamSlaData.length - 1 ? '1px solid var(--border)' : 'none', paddingBottom: i < teamSlaData.length - 1 ? 12 : 0 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                      <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)' }}>
+                        [{team.label}]
+                      </span>
+                      <span style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
+                        {team.name} ∙ <b>{team.count}</b> {team.priority === 'stalled' ? 'Stalled' : 'Breaches'}
+                      </span>
                     </div>
-                    <div style={{
-                      fontSize: 12, fontWeight: 700, color: 'var(--danger)',
-                      background: 'var(--danger-muted)', padding: '2px 8px',
-                      borderRadius: 99, flexShrink: 0,
-                    }}>
-                      +{lead.hours_overdue.toFixed(1)}h
-                    </div>
+                    <button className="btn btn-sm" style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border)', fontSize: 11, padding: '4px 10px' }}>
+                      {team.priority === 'high' ? 'Escalate' : team.priority === 'standard' ? 'Review' : 'View'}
+                    </button>
                   </div>
                 ))}
               </div>
             </div>
 
-            {/* Recent leads across all teams */}
+            {/* Append-Only System Audit Feed */}
             <div className="glass-card-static" style={{ padding: 24 }}>
-              <SectionHeader title="Recent Activity — All Teams" action="All Leads" onAction={() => navigate('/leads')} />
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 0 }}>
-                {(ownLeads.length > 0 ? ownLeads : Array.from({ length: 5 }) as Lead[]).slice(0, 6).map((lead, i) => {
-                  const isLoaded = !!lead
-                  return (
-                    <div
-                      key={isLoaded ? lead.id : i}
-                      style={{
-                        display: 'flex', alignItems: 'flex-start', gap: 12,
-                        padding: '10px 0',
-                        borderBottom: i < 5 ? '1px solid var(--border)' : 'none',
-                        cursor: isLoaded ? 'pointer' : 'default',
-                      }}
-                      onClick={() => isLoaded && navigate(`/leads/${lead.id}`)}
-                    >
-                      {isLoaded ? (
-                        <>
-                          <ActivityIcon type="call" />
-                          <div style={{ flex: 1, minWidth: 0 }}>
-                            <div style={{ fontSize: 13, fontWeight: 500, color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                              {lead.first_name} {lead.last_name ?? ''}
-                            </div>
-                            <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-                              {lead.pipeline_stage ?? 'New'} · {lead.lead_source ?? '—'}
-                            </div>
-                          </div>
-                          <div style={{ fontSize: 11, color: 'var(--text-muted)', flexShrink: 0 }}>
-                            {lead.updated_at
-                              ? formatDistanceToNow(parseISO(lead.updated_at), { addSuffix: true })
-                              : '—'}
-                          </div>
-                        </>
-                      ) : (
-                        <>
-                          <div className="skeleton" style={{ width: 28, height: 28, borderRadius: '50%', flexShrink: 0 }} />
-                          <div style={{ flex: 1 }}>
-                            <div className="skeleton" style={{ width: '60%', height: 12, marginBottom: 6, borderRadius: 6 }} />
-                            <div className="skeleton" style={{ width: '40%', height: 10, borderRadius: 6 }} />
-                          </div>
-                        </>
-                      )}
+              <SectionHeader title="Recent Activity — All Teams" action="All Logs" onAction={() => navigate('/reports')} />
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                {auditLogs.map((log, i) => (
+                  <div key={log.id} style={{ display: 'flex', alignItems: 'flex-start', gap: 12, borderBottom: i < auditLogs.length - 1 ? '1px solid var(--border)' : 'none', paddingBottom: i < auditLogs.length - 1 ? 14 : 0 }}>
+                    <div style={{ fontSize: 16 }}>{log.icon}</div>
+                    <div style={{ flex: 1 }}>
+                      <div style={{ fontSize: 13, color: 'var(--text-primary)', lineHeight: 1.4 }}>{log.text}</div>
                     </div>
-                  )
-                })}
+                    <div style={{ fontSize: 11, color: 'var(--text-muted)', flexShrink: 0 }}>{log.time}</div>
+                  </div>
+                ))}
               </div>
             </div>
           </div>

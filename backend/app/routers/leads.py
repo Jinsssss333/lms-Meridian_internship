@@ -1266,3 +1266,354 @@ async def normalize_phone_endpoint(
     from app.pipeline.phone_transformer import normalize_phone
     result = normalize_phone(payload.phone, payload.default_region or "IN")
     return PhoneNormalizationResponse(**result)
+
+
+# ─── POST /leads/{id}/score-override ─────────────────────────────────────────────
+
+
+@router.post(
+    "/{lead_id}/score-override",
+    response_model=dict,
+    summary="Override lead score with audit log (TL+)",
+    status_code=status.HTTP_200_OK,
+)
+async def score_override(
+    lead_id: UUID,
+    payload: dict,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_tl_plus),
+) -> dict:
+    """
+    Override the lead's AI-computed score with a manual value.
+
+    Business rules:
+    - 'reason' field is mandatory (cannot be empty).
+    - Non-Sales-Head roles are limited to 2 score overrides per lead per calendar month.
+      A third attempt without Sales Head+ role returns HTTP 403.
+    - Logs the override to score_override_log.
+    - Logs a SCORED activity to lead_activity_log.
+
+    Body:
+      - new_score (int, required): The manually set score (0-100).
+      - reason (str, required): Justification for the override.
+    """
+    from app.models import ScoreOverrideLog
+    from datetime import date
+    from sqlalchemy import and_
+
+    # Validate payload
+    new_score = payload.get("new_score")
+    reason = (payload.get("reason") or "").strip()
+
+    if new_score is None:
+        raise HTTPException(status_code=422, detail="'new_score' is required")
+    if not reason:
+        raise HTTPException(status_code=422, detail="'reason' cannot be empty")
+    if not isinstance(new_score, int) or not (0 <= new_score <= 100):
+        raise HTTPException(status_code=422, detail="'new_score' must be an integer between 0 and 100")
+
+    lead = await _get_lead_or_404(lead_id, db)
+
+    # Monthly override rate-limit for non-Sales-Head roles
+    is_sales_head_plus = current_user.role in ("Admin", "Sales Head", "Manager")
+    if not is_sales_head_plus:
+        now = datetime.now(timezone.utc)
+        month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+
+        count_result = await db.execute(
+            select(func.count()).select_from(
+                select(ScoreOverrideLog).where(
+                    ScoreOverrideLog.lead_id == lead_id,
+                    ScoreOverrideLog.created_at >= month_start,
+                ).subquery()
+            )
+        )
+        monthly_count = count_result.scalar_one()
+
+        if monthly_count >= 2:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=(
+                    f"Score override limit reached: {monthly_count} overrides already logged "
+                    f"this month for lead {lead_id}. Sales Head approval required."
+                ),
+            )
+
+    # Record the override
+    old_score = lead.lead_score
+    override_log = ScoreOverrideLog(
+        lead_id=lead_id,
+        changed_by_id=current_user.id,
+        old_score=old_score,
+        new_score=new_score,
+        reason=reason,
+    )
+    db.add(override_log)
+
+    # Update lead score and recalculate tier
+    lead.lead_score = new_score
+    if new_score >= 85:
+        lead.lead_score_tier = "hot"
+    elif new_score >= 40:
+        lead.lead_score_tier = "warm"
+    else:
+        lead.lead_score_tier = "cold"
+
+    # Activity log
+    await _log_activity(
+        lead_id=lead_id,
+        activity_type=ActivityType.SCORED,
+        performed_by_id=current_user.id,
+        description=f"Score overridden: {old_score} → {new_score}. Reason: {reason}",
+        db=db,
+        activity_metadata={
+            "old_score": old_score,
+            "new_score": new_score,
+            "reason": reason,
+            "override_by_role": current_user.role,
+        },
+    )
+
+    await db.commit()
+    await db.refresh(lead)
+
+    logger.info(
+        f"📊 Score override: lead={lead_id} {old_score}→{new_score} by {current_user.email}"
+    )
+    return {
+        "lead_id": str(lead_id),
+        "old_score": old_score,
+        "new_score": lead.lead_score,
+        "lead_score_tier": lead.lead_score_tier,
+        "reason": reason,
+    }
+
+
+# ─── POST /leads/{id}/rollback-stage ─────────────────────────────────────────────
+
+
+@router.post(
+    "/{lead_id}/rollback-stage",
+    response_model=dict,
+    summary="Roll back lead stage one step (TL+)",
+    status_code=status.HTTP_200_OK,
+)
+async def rollback_stage(
+    lead_id: UUID,
+    payload: dict,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_tl_plus),
+) -> dict:
+    """
+    Roll back a lead's pipeline stage by one step.
+
+    Valid rollback paths:
+      Negotiating → Interested
+      Interested  → Contacted
+      Contacted   → New
+
+    Rules:
+    - Cannot roll back from Closed Won or Closed Lost.
+    - On rollback: sla_clock is reset to now; sla_deadline is recalculated from SLARule.
+    - Logs a STAGE_CHANGED activity with before/after.
+    - If 2 or more rollbacks exist on the same lead, an additional activity log entry
+      flags the lead for Sales Head review.
+
+    Optional body:
+      - reason (str): Justification for the rollback.
+    """
+    from app.models import SLARule
+    from datetime import timedelta
+
+    lead = await _get_lead_or_404(lead_id, db)
+
+    # Define the valid rollback map
+    ROLLBACK_MAP = {
+        "Negotiating": "Interested",
+        "Interested": "Contacted",
+        "Contacted": "New",
+    }
+
+    # Blocked terminal stages
+    if lead.pipeline_stage in ("Closed Won", "Closed Lost"):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Cannot roll back a lead that is '{lead.pipeline_stage}'",
+        )
+
+    target_stage = ROLLBACK_MAP.get(lead.pipeline_stage)
+    if not target_stage:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=(
+                f"Stage '{lead.pipeline_stage}' cannot be rolled back. "
+                f"Valid stages for rollback: {list(ROLLBACK_MAP.keys())}"
+            ),
+        )
+
+    reason = (payload.get("reason") or "").strip() or "No reason provided"
+    old_stage = lead.pipeline_stage
+
+    # Perform the rollback
+    lead.previous_stage = old_stage
+    lead.pipeline_stage = target_stage
+
+    # Reset SLA clock
+    now = datetime.now(timezone.utc)
+    lead.sla_clock = now
+    lead.sla_breached = False
+    lead.sla_breached_at = None
+
+    # Recalculate sla_deadline from SLARule for the new (target) stage
+    sla_result = await db.execute(
+        select(SLARule).where(
+            SLARule.stage == target_stage,
+            SLARule.is_active == True,  # noqa: E712
+        ).order_by(SLARule.lead_type.desc())  # prefer lead-type-specific rule
+    )
+    sla_rule = sla_result.scalars().first()
+    if sla_rule:
+        lead.sla_deadline = now + timedelta(hours=sla_rule.max_hours)
+    else:
+        lead.sla_deadline = None  # No rule configured for this stage
+
+    # Log the stage rollback activity
+    await _log_activity(
+        lead_id=lead_id,
+        activity_type=ActivityType.STAGE_CHANGED,
+        performed_by_id=current_user.id,
+        description=f"Stage ROLLED BACK: {old_stage} → {target_stage}. Reason: {reason}",
+        db=db,
+        activity_metadata={
+            "old_stage": old_stage,
+            "new_stage": target_stage,
+            "reason": reason,
+            "rollback": True,
+        },
+    )
+
+    # Count prior rollbacks on this lead
+    rollback_count_result = await db.execute(
+        select(func.count()).select_from(
+            select(LeadActivityLog).where(
+                LeadActivityLog.lead_id == lead_id,
+                LeadActivityLog.activity_type == ActivityType.STAGE_CHANGED,
+                LeadActivityLog.description.like("%ROLLED BACK%"),
+            ).subquery()
+        )
+    )
+    # +1 for the rollback we just added (before commit)
+    rollback_count = rollback_count_result.scalar_one() + 1
+
+    if rollback_count >= 2:
+        # Flag for Sales Head review
+        await _log_activity(
+            lead_id=lead_id,
+            activity_type=ActivityType.NOTE_ADDED,
+            performed_by_id=current_user.id,
+            description=(
+                f"⚠️ REVIEW FLAG: Lead has been rolled back {rollback_count} time(s). "
+                f"Sales Head review required. Latest rollback: {old_stage} → {target_stage}."
+            ),
+            db=db,
+            activity_metadata={
+                "rollback_count": rollback_count,
+                "flag_type": "repeated_rollback",
+            },
+        )
+
+    await db.commit()
+    await db.refresh(lead)
+
+    logger.info(
+        f"🔄 Stage rollback: lead={lead_id} {old_stage}→{target_stage} "
+        f"by {current_user.email} (rollback #{rollback_count})"
+    )
+    return {
+        "lead_id": str(lead_id),
+        "old_stage": old_stage,
+        "new_stage": lead.pipeline_stage,
+        "sla_clock_reset": now.isoformat(),
+        "sla_deadline": lead.sla_deadline.isoformat() if lead.sla_deadline else None,
+        "rollback_count": rollback_count,
+        "flagged_for_review": rollback_count >= 2,
+        "reason": reason,
+    }
+
+
+# ─── POST /leads/{id}/anonymise ──────────────────────────────────────────────────
+
+
+@router.post(
+    "/{lead_id}/anonymise",
+    response_model=dict,
+    summary="Anonymise lead PII data (Admin only — GDPR erasure)",
+    status_code=status.HTTP_200_OK,
+)
+async def anonymise_lead(
+    lead_id: UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_admin),
+) -> dict:
+    """
+    Erase personally identifiable information (PII) from a lead record.
+    This operation is irreversible and intended for GDPR / data erasure requests.
+
+    Fields overwritten:
+      - first_name  → 'DELETED_USER'
+      - last_name   → '' (empty string)
+      - email       → 'anon_{uuid}@deleted.com'
+      - phone       → '0000000000'
+      - raw_phone   → None
+
+    An erasure event is logged to lead_activity_log for the audit trail.
+    The lead record itself is preserved for reporting/analytics integrity.
+    """
+    import uuid as _uuid
+
+    lead = await _get_lead_or_404(lead_id, db)
+
+    # Generate a unique anonymous email to avoid DB unique constraint violation
+    anon_suffix = str(_uuid.uuid4()).replace("-", "")[:12]
+
+    # Capture originals for the audit log (do NOT persist originals)
+    original_email = lead.email
+
+    # Overwrite PII fields
+    lead.first_name = "DELETED_USER"
+    lead.last_name = ""
+    lead.email = f"anon_{anon_suffix}@deleted.com"
+    lead.phone = "0000000000"
+    lead.raw_phone = None
+
+    # Log the erasure event (without exposing original values)
+    await _log_activity(
+        lead_id=lead_id,
+        activity_type=ActivityType.STATUS_CHANGED,
+        performed_by_id=current_user.id,
+        description=(
+            f"PII ERASED: Lead anonymised under GDPR/data erasure request "
+            f"by Admin {current_user.email}. Original email domain: "
+            f"{original_email.split('@')[-1] if original_email and '@' in original_email else 'N/A'}."
+        ),
+        db=db,
+        activity_metadata={
+            "erasure_type": "gdpr",
+            "anonymised_by": str(current_user.id),
+            "anonymised_at": datetime.now(timezone.utc).isoformat(),
+        },
+    )
+
+    await db.commit()
+    await db.refresh(lead)
+
+    logger.warning(
+        f"🔒 Lead {lead_id} ANONYMISED by Admin {current_user.email} — PII erased"
+    )
+    return {
+        "lead_id": str(lead_id),
+        "status": "anonymised",
+        "new_email": lead.email,
+        "message": "Lead PII has been permanently erased.",
+    }
+

@@ -3,6 +3,7 @@ import { Clock, ShieldAlert, Activity, ArrowDownCircle } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
 import type { Lead } from '../../types';
 import ScoreOverrideModal from './ScoreOverrideModal';
+import StageRollbackModal from './StageRollbackModal';
 import toast from 'react-hot-toast';
 
 interface AdvancedOperationsTabProps {
@@ -14,6 +15,7 @@ interface AdvancedOperationsTabProps {
 
 export default function AdvancedOperationsTab({ lead, isSLABreached, onOverrideScore, onStageRollback }: AdvancedOperationsTabProps) {
   const [showScoreModal, setShowScoreModal] = useState(false);
+  const [showRollbackModal, setShowRollbackModal] = useState(false);
 
   return (
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 20 }}>
@@ -89,7 +91,7 @@ export default function AdvancedOperationsTab({ lead, isSLABreached, onOverrideS
           <button 
             className="btn btn-sm"
             style={{ background: 'var(--bg-input)', color: 'var(--danger)', border: '1px solid var(--danger-muted)' }}
-            onClick={() => toast.error('Stage rollback modal integration pending')}
+            onClick={() => setShowRollbackModal(true)}
           >
             Initiate Rollback
           </button>
@@ -101,6 +103,14 @@ export default function AdvancedOperationsTab({ lead, isSLABreached, onOverrideS
           lead={lead} 
           onClose={() => setShowScoreModal(false)}
           onSubmit={onOverrideScore} 
+        />
+      )}
+
+      {showRollbackModal && (
+        <StageRollbackModal
+          lead={lead}
+          onClose={() => setShowRollbackModal(false)}
+          onSubmit={onStageRollback}
         />
       )}
     </div>

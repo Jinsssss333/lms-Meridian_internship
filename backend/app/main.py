@@ -19,6 +19,7 @@ from app.database import check_db_connection
 
 # Import all routers
 from app.routers import auth, users, teams, leads, reports, webhooks, imports, pipeline_review
+from app.routers import master, contacts, tasks, templates, permissions
 
 
 # ─── Lifespan ─────────────────────────────────────────────────────────────────────
@@ -75,6 +76,11 @@ app.include_router(reports.router,         prefix=f"{API_PREFIX}/reports",      
 app.include_router(webhooks.router,        prefix=f"{API_PREFIX}/webhooks",        tags=["Webhooks"])
 app.include_router(imports.router,         prefix=f"{API_PREFIX}/imports",         tags=["Bulk Import"])
 app.include_router(pipeline_review.router, prefix=f"{API_PREFIX}/pipeline",       tags=["Pipeline Review"])
+app.include_router(master.router,      prefix=f"{API_PREFIX}/master",      tags=["Master Data"])
+app.include_router(contacts.router,    prefix=f"{API_PREFIX}/contacts",    tags=["Contacts"])
+app.include_router(tasks.router,       prefix=f"{API_PREFIX}/tasks",       tags=["Tasks"])
+app.include_router(templates.router,   prefix=f"{API_PREFIX}/templates",   tags=["Templates"])
+app.include_router(permissions.router, prefix=f"{API_PREFIX}/permissions", tags=["Permissions"])
 
 
 # ─── Health Check ─────────────────────────────────────────────────────────────────

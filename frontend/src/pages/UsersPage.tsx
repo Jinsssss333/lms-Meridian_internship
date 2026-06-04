@@ -191,7 +191,17 @@ export default function UsersPage() {
                 </div>
                 <div className="form-group">
                   <label>Max Active Leads Cap</label>
-                  <input className="form-input" type="number" min={1} max={500} value={form.max_active_leads_cap} onChange={e => setForm(f => ({ ...f, max_active_leads_cap: +e.target.value }))} />
+                  <input 
+                    className="form-input" 
+                    type="number" 
+                    min={1} 
+                    max={500} 
+                    value={form.max_active_leads_cap || ''} 
+                    onChange={e => {
+                      const val = parseInt(e.target.value, 10);
+                      setForm(f => ({ ...f, max_active_leads_cap: isNaN(val) ? 1 : Math.max(1, Math.min(500, val)) }));
+                    }} 
+                  />
                 </div>
               </div>
             </div>
