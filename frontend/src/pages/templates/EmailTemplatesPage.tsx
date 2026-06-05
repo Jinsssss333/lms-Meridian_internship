@@ -1,187 +1,212 @@
 import { useState, useRef } from 'react';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Plus, Edit2, Trash2, Mail, Eye } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
+import { Mail, Bold, Italic, Underline, AlignLeft, AlignCenter, AlignRight, Link2, Image as ImageIcon, Send, X } from 'lucide-react';
 import toast from 'react-hot-toast';
-import { templatesApi } from '../../api/templates';
-import type { EmailTemplate } from '../../types';
-
-const BLANK_FORM = { title: '', subject: '', body_html: '', is_active: true };
-
-const VARIABLE_CHIPS = ['[Name]', '[Email]', '[Mobile]', '[CompanyName]', '[LeadFor]', '[Sender_Name]', '[Sender_Mail]', '[Sender_Mobile]'];
+import { leadsApi } from '../../api/leads';
+import { messagesApi } from '../../api/messages';
+import type { Lead } from '../../types';
 
 export default function EmailTemplatesPage() {
-  const qc = useQueryClient();
-  const [showModal, setShowModal] = useState(false);
-  const [showPreview, setShowPreview] = useState(false);
-  const [editItem, setEditItem] = useState<EmailTemplate | null>(null);
-  const [form, setForm] = useState(BLANK_FORM);
-  const bodyRef = useRef<HTMLTextAreaElement>(null);
+  const [selectedLeadId, setSelectedLeadId] = useState<string>('');
+  const [form, setForm] = useState({
+    name: '',
+    mobile: '',
+    to: '',
+    cc: '',
+    bcc: '',
+    subject: '',
+    body: ''
+  });
+  const [file, setFile] = useState<File | null>(null);
+  const [isSending, setIsSending] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const { data: templates, isLoading } = useQuery<EmailTemplate[]>({
-    queryKey: ['email-templates'],
-    queryFn: () => templatesApi.getEmailTemplates(),
+  const { data: leadsData } = useQuery({
+    queryKey: ['leads-dropdown'],
+    queryFn: () => leadsApi.getLeads({ page_size: 100 }),
   });
 
-  const createMutation = useMutation({
-    mutationFn: (d: unknown) => templatesApi.createEmailTemplate(d),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['email-templates'] }); closeModal(); toast.success('Template created'); },
-    onError: () => toast.error('Failed to create'),
-  });
+  const leads = leadsData?.items ?? [];
 
-  const updateMutation = useMutation({
-    mutationFn: ({ id, ...d }: { id: string } & Record<string, unknown>) => templatesApi.updateEmailTemplate(id, d),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['email-templates'] }); closeModal(); toast.success('Updated'); },
-    onError: () => toast.error('Update failed'),
-  });
+  const handleLeadChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
+    const id = e.target.value;
+    setSelectedLeadId(id);
+    const lead = leads.find(l => l.id === id);
+    if (lead) {
+      setForm(f => ({
+        ...f,
+        name: `${lead.first_name} ${lead.last_name || ''}`.trim(),
+        mobile: lead.phone || '',
+        to: lead.email || '',
+      }));
+    } else {
+      setForm(f => ({ ...f, name: '', mobile: '', to: '' }));
+    }
+  };
 
-  const deleteMutation = useMutation({
-    mutationFn: (id: string) => templatesApi.deleteEmailTemplate(id),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['email-templates'] }); toast.success('Deleted'); },
-    onError: () => toast.error('Delete failed'),
-  });
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (e.target.files && e.target.files[0]) {
+      setFile(e.target.files[0]);
+    }
+  };
 
-  function openAdd() { setEditItem(null); setForm(BLANK_FORM); setShowModal(true); }
-  function openEdit(item: EmailTemplate) {
-    setEditItem(item);
-    setForm({ title: item.title, subject: item.subject, body_html: item.body_html, is_active: item.is_active });
-    setShowModal(true);
-  }
-  function closeModal() { setShowModal(false); setEditItem(null); setShowPreview(false); }
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!form.to.trim()) return toast.error('To email is required');
+    if (!form.subject.trim()) return toast.error('Subject is required');
 
-  function insertVariable(v: string) {
-    const el = bodyRef.current;
-    if (!el) return;
-    const start = el.selectionStart ?? form.body_html.length;
-    const end = el.selectionEnd ?? form.body_html.length;
-    const newBody = form.body_html.slice(0, start) + v + form.body_html.slice(end);
-    setForm(f => ({ ...f, body_html: newBody }));
-    setTimeout(() => { el.focus(); el.setSelectionRange(start + v.length, start + v.length); }, 0);
-  }
+    try {
+      setIsSending(true);
+      const formData = new FormData();
+      formData.append('to_email', form.to);
+      formData.append('subject', form.subject);
+      formData.append('body_html', form.body);
+      if (form.name) formData.append('name', form.name);
+      if (form.mobile) formData.append('mobile', form.mobile);
+      if (form.cc) formData.append('cc', form.cc);
+      if (form.bcc) formData.append('bcc', form.bcc);
+      if (file) formData.append('attachment', file);
 
-  function handleSubmit() {
-    if (!form.title.trim()) { toast.error('Title required'); return; }
-    if (!form.subject.trim()) { toast.error('Subject required'); return; }
-    const payload = { title: form.title.trim(), subject: form.subject.trim(), body_html: form.body_html, is_active: form.is_active };
-    if (editItem) updateMutation.mutate({ id: editItem.id, ...payload });
-    else createMutation.mutate(payload);
-  }
+      await messagesApi.sendEmail(formData);
+      toast.success('Email queued successfully!');
 
-  const items = templates ?? [];
+      // Reset form
+      setForm({
+        name: '', mobile: '', to: '', cc: '', bcc: '',
+        subject: '',
+        body: ''
+      });
+      setSelectedLeadId('');
+      setFile(null);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    } catch (err) {
+      toast.error('Failed to send email');
+    } finally {
+      setIsSending(false);
+    }
+  };
 
   return (
     <div className="page-wrapper">
-      <div className="page-header">
+      <div className="page-header" style={{ marginBottom: 20 }}>
         <div>
           <h1 className="page-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <Mail size={20} style={{ color: 'var(--accent-blue)' }} /> Email Templates
+            <Mail size={20} style={{ color: 'var(--accent-blue)' }} /> Send Welcome Mail
           </h1>
-          <p className="page-subtitle">{items.length} templates</p>
+          <p className="page-subtitle">Send a direct email to a lead</p>
         </div>
-        <button className="btn btn-primary" onClick={openAdd}><Plus size={15} /> Add Template</button>
       </div>
 
-      {isLoading ? (
-        <div style={{ padding: 40, textAlign: 'center', color: 'var(--text-muted)' }}>Loading...</div>
-      ) : items.length === 0 ? (
-        <div className="glass-card-static" style={{ padding: 40, textAlign: 'center', color: 'var(--text-muted)' }}>No email templates yet. Create your first one!</div>
-      ) : (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: 16 }}>
-          {items.map(item => (
-            <div key={item.id} className="glass-card-static" style={{ padding: 20, display: 'flex', flexDirection: 'column', gap: 10 }}>
-              <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 }}>
-                <div>
-                  <div style={{ fontWeight: 700, fontSize: 14, color: 'var(--text-primary)' }}>{item.title}</div>
-                  <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>Subject: {item.subject}</div>
-                </div>
-                <span className={`status-dot ${item.is_active ? 'status-dot--active' : 'status-dot--inactive'}`} style={{ flexShrink: 0 }}>
-                  {item.is_active ? 'Active' : 'Inactive'}
-                </span>
-              </div>
-              <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', lineHeight: 1.6, flex: 1 }}>
-                {item.body_html.replace(/<[^>]+>/g, ' ').trim() || 'No content'}
-              </div>
-              <div style={{ display: 'flex', gap: 8, borderTop: '1px solid var(--border)', paddingTop: 10, marginTop: 2 }}>
-                <button className="btn btn-ghost btn-sm" onClick={() => openEdit(item)} style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 4 }}>
-                  <Edit2 size={13} /> Edit
-                </button>
-                <button className="btn btn-ghost btn-sm" style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 4, color: 'var(--danger)' }}
-                  onClick={() => { if (confirm(`Delete "${item.title}"?`)) deleteMutation.mutate(item.id); }}>
-                  <Trash2 size={13} /> Delete
-                </button>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
+      <div className="glass-card-static" style={{ padding: '24px 32px' }}>
+        <form onSubmit={handleSubmit}>
 
-      {/* Modal */}
-      {showModal && (
-        <div className="modal-overlay" onClick={closeModal}>
-          <div className="modal" style={{ maxWidth: 600, maxHeight: '90vh', overflowY: 'auto' }} onClick={e => e.stopPropagation()}>
-            <div className="modal-header">
-              <h2 className="modal-title">{editItem ? 'Edit Email Template' : 'Add Email Template'}</h2>
-              <button className="modal-close" onClick={closeModal}>×</button>
-            </div>
-            <div className="modal-body">
-              <div className="form-group">
-                <label>Template Title <span style={{ color: 'var(--danger)' }}>*</span></label>
-                <input className="form-input" value={form.title} onChange={e => setForm(f => ({ ...f, title: e.target.value }))} placeholder="e.g. Welcome Email" />
-              </div>
-              <div className="form-group">
-                <label>Subject Line <span style={{ color: 'var(--danger)' }}>*</span></label>
-                <input className="form-input" value={form.subject} onChange={e => setForm(f => ({ ...f, subject: e.target.value }))} placeholder="Email subject..." />
-              </div>
-              <div className="form-group">
-                <label>Body (HTML)</label>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
-                  {VARIABLE_CHIPS.map(v => (
-                    <button key={v} type="button"
-                      style={{ padding: '3px 9px', borderRadius: 20, fontSize: 11, fontWeight: 600, background: 'rgba(99,102,241,0.1)', color: 'var(--accent-purple)', border: '1px solid rgba(99,102,241,0.25)', cursor: 'pointer', fontFamily: 'monospace' }}
-                      onClick={() => insertVariable(v)}>
-                      {v}
-                    </button>
-                  ))}
-                </div>
-                <textarea
-                  ref={bodyRef}
-                  className="form-input"
-                  rows={8}
-                  value={form.body_html}
-                  onChange={e => setForm(f => ({ ...f, body_html: e.target.value }))}
-                  placeholder="<p>Dear [Name],</p>..."
-                  style={{ resize: 'vertical', fontFamily: 'monospace', fontSize: 12.5 }}
-                />
-              </div>
-              <div className="form-group">
-                <label>Status</label>
-                <select className="form-input" value={form.is_active ? 'active' : 'inactive'} onChange={e => setForm(f => ({ ...f, is_active: e.target.value === 'active' }))}>
-                  <option value="active">Active</option>
-                  <option value="inactive">Inactive</option>
-                </select>
-              </div>
+          <div className="form-group" style={{ marginBottom: 20 }}>
+            <label style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-secondary)' }}>AUTOFILL FROM LEAD</label>
+            <select className="form-input" value={selectedLeadId} onChange={handleLeadChange}>
+              <option value="">-- Select a Lead --</option>
+              {leads.map(l => (
+                <option key={l.id} value={l.id}>{l.first_name} {l.last_name} ({l.email || 'No email'})</option>
+              ))}
+            </select>
+          </div>
 
-              {/* Preview */}
-              <div style={{ marginTop: 8 }}>
-                <button type="button" className="btn btn-ghost btn-sm" onClick={() => setShowPreview(p => !p)} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <Eye size={13} /> {showPreview ? 'Hide Preview' : 'Show Preview'}
-                </button>
-                {showPreview && (
-                  <div style={{ marginTop: 10, padding: 16, border: '1px solid var(--border)', borderRadius: 10, background: 'var(--bg-input)', minHeight: 80 }}>
-                    <div style={{ fontSize: 11, color: 'var(--text-muted)', marginBottom: 6, textTransform: 'uppercase', letterSpacing: '0.05em', fontWeight: 600 }}>Preview</div>
-                    <div dangerouslySetInnerHTML={{ __html: form.body_html || '<em style="color:#aaa">No content</em>' }} />
-                  </div>
-                )}
-              </div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 1fr', gap: 16, marginBottom: 16 }}>
+            <div className="form-group" style={{ margin: 0 }}>
+              <label style={{ fontSize: 11, color: 'var(--text-muted)' }}>Name</label>
+              <input className="form-input" value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} />
             </div>
-            <div className="modal-footer">
-              <button className="btn btn-ghost" onClick={closeModal}>Cancel</button>
-              <button className="btn btn-primary" disabled={createMutation.isPending || updateMutation.isPending} onClick={handleSubmit}>
-                {editItem ? 'Save Changes' : 'Create Template'}
-              </button>
+            <div className="form-group" style={{ margin: 0 }}>
+              <label style={{ fontSize: 11, color: 'var(--text-muted)' }}>Mobile</label>
+              <input className="form-input" value={form.mobile} onChange={e => setForm(f => ({ ...f, mobile: e.target.value }))} />
+            </div>
+            <div className="form-group" style={{ margin: 0 }}>
+              <label style={{ fontSize: 11, color: 'var(--text-muted)' }}>To</label>
+              <input className="form-input" type="email" value={form.to} onChange={e => setForm(f => ({ ...f, to: e.target.value }))} />
+            </div>
+            <div className="form-group" style={{ margin: 0 }}>
+              <label style={{ fontSize: 11, color: 'var(--text-muted)' }}>CC</label>
+              <input className="form-input" value={form.cc} onChange={e => setForm(f => ({ ...f, cc: e.target.value }))} />
             </div>
           </div>
-        </div>
-      )}
+
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 3fr', gap: 16, marginBottom: 24 }}>
+            <div className="form-group" style={{ margin: 0 }}>
+              <label style={{ fontSize: 11, color: 'var(--text-muted)' }}>BCC</label>
+              <input className="form-input" value={form.bcc} onChange={e => setForm(f => ({ ...f, bcc: e.target.value }))} />
+            </div>
+            <div className="form-group" style={{ margin: 0 }}>
+              <label style={{ fontSize: 11, color: 'var(--text-muted)' }}>Subject</label>
+              <input className="form-input" value={form.subject} onChange={e => setForm(f => ({ ...f, subject: e.target.value }))} />
+            </div>
+          </div>
+
+          <div className="form-group">
+            <label style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 8, display: 'block' }}>Description</label>
+            <div style={{ border: '1px solid var(--border)', borderRadius: 8, overflow: 'hidden' }}>
+              <div style={{
+                display: 'flex', alignItems: 'center', gap: 12, padding: '8px 12px',
+                borderBottom: '1px solid var(--border)', background: 'var(--bg-input)'
+              }}>
+                <div style={{ display: 'flex', gap: 4 }}>
+                  <button type="button" className="btn btn-ghost btn-sm" style={{ padding: 4 }}><Bold size={14} /></button>
+                  <button type="button" className="btn btn-ghost btn-sm" style={{ padding: 4 }}><Italic size={14} /></button>
+                  <button type="button" className="btn btn-ghost btn-sm" style={{ padding: 4 }}><Underline size={14} /></button>
+                </div>
+                <div style={{ width: 1, height: 16, background: 'var(--border)' }} />
+                <div style={{ display: 'flex', gap: 4 }}>
+                  <button type="button" className="btn btn-ghost btn-sm" style={{ padding: 4 }}><AlignLeft size={14} /></button>
+                  <button type="button" className="btn btn-ghost btn-sm" style={{ padding: 4 }}><AlignCenter size={14} /></button>
+                  <button type="button" className="btn btn-ghost btn-sm" style={{ padding: 4 }}><AlignRight size={14} /></button>
+                </div>
+                <div style={{ width: 1, height: 16, background: 'var(--border)' }} />
+                <div style={{ display: 'flex', gap: 4 }}>
+                  <button type="button" className="btn btn-ghost btn-sm" style={{ padding: 4 }}><Link2 size={14} /></button>
+                </div>
+              </div>
+              <textarea
+                style={{
+                  width: '100%', border: 'none', padding: 16, background: 'transparent',
+                  color: 'var(--text-primary)', fontSize: 13, lineHeight: 1.6, resize: 'vertical', minHeight: 200
+                }}
+                value={form.body}
+                onChange={e => setForm(f => ({ ...f, body: e.target.value }))}
+                placeholder="Type your welcome message here..."
+              />
+            </div>
+          </div>
+
+          <div className="form-group" style={{ marginTop: 20 }}>
+            <label style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)', display: 'block', marginBottom: 8 }}>Attachment (Optional)</label>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+              <input
+                type="file"
+                ref={fileInputRef}
+                style={{ display: 'none' }}
+                onChange={handleFileChange}
+                accept="image/*,.pdf,.doc,.docx"
+              />
+              <button type="button" className="btn btn-ghost" style={{ display: 'flex', alignItems: 'center', gap: 6 }} onClick={() => fileInputRef.current?.click()}>
+                <ImageIcon size={16} /> Attach Image / File
+              </button>
+              {file && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, color: 'var(--text-secondary)', background: 'var(--bg-input)', padding: '4px 10px', borderRadius: 20 }}>
+                  <span style={{ maxWidth: 200, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{file.name}</span>
+                  <X size={14} style={{ cursor: 'pointer', color: 'var(--danger)' }} onClick={() => { setFile(null); if (fileInputRef.current) fileInputRef.current.value = ''; }} />
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', gap: 12, marginTop: 32 }}>
+            <button type="submit" className="btn btn-primary" disabled={isSending} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '10px 24px' }}>
+              <Send size={16} /> {isSending ? 'Sending...' : 'Send'}
+            </button>
+            <button type="button" className="btn btn-ghost" style={{ border: '1px solid var(--border)', padding: '10px 24px' }}>
+              Skip
+            </button>
+          </div>
+        </form>
+      </div>
     </div>
   );
 }

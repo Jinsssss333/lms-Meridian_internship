@@ -24,7 +24,10 @@ from app.models import (
     Team, User, Lead, Blacklist, LeadActivityLog, PipelineEvent,
     EnrichmentQueue, FuzzyMatchReview, CommissionSplit, SLARule,
     GracePeriodLog, AssignmentEvent, WebhookEndpoint, WebhookDeliveryLog,
-    ImportBatch,
+    ImportBatch, DisposableDomain, LeadSourceMaster, LeadForMaster,
+    EmailTemplate, WhatsAppTemplate, RolePermission, MenuAssignment,
+    Contact, FollowUp, CallbackSchedule, TaskCategory, TaskLabel, Task,
+    ScoreOverrideLog, MergeAuditLog, AgentPerformanceScore, LeaveCalendar
 )
 
 # ─── Alembic Config ───────────────────────────────────────────────────────────────

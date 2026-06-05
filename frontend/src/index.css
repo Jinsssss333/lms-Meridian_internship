@@ -26,8 +26,8 @@
   --text-disabled:  #94a3b8;
 
   /* Brand / Accents */
-  --accent-primary: #6366f1;
-  --accent-purple:  #8b5cf6;
+  --accent-primary: #475569;
+  --accent-purple:  #334155;
   --accent-pink:    #ec4899;
   --accent-cyan:    #06b6d4;
 
@@ -42,8 +42,8 @@
   --info-muted:     rgba(239, 246, 255, 0.5);
 
   /* Gradients */
-  --grad-primary:   linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%);
-  --grad-secondary: linear-gradient(135deg, #06b6d4 0%, #6366f1 100%);
+  --grad-primary:   linear-gradient(135deg, #475569 0%, #334155 100%);
+  --grad-secondary: linear-gradient(135deg, #06b6d4 0%, #475569 100%);
   --grad-success:   linear-gradient(135deg, #10b981 0%, #059669 100%);
   --grad-danger:    linear-gradient(135deg, #ef4444 0%, #dc2626 100%);
   --grad-warning:   linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
@@ -56,8 +56,8 @@
   --shadow-md:      0 4px 20px rgba(0,0,0,0.01);
   --shadow-lg:      0 12px 30px rgba(0,0,0,0.04);
   --shadow-xl:      0 12px 30px rgba(0,0,0,0.04);
-  --shadow-glow:    0 0 20px rgba(99,102,241,0.2);
-  --shadow-glow-sm: 0 0 10px rgba(99,102,241,0.15);
+  --shadow-glow:    0 0 20px rgba(71,85,105,0.2);
+  --shadow-glow-sm: 0 0 10px rgba(71,85,105,0.15);
 
   /* Spacing */
   --space-1:  4px;
@@ -160,18 +160,16 @@ img, svg { display: block; }
 
 /* ── Selection ────────────────────────────────────────────────── */
 ::selection {
-  background: rgba(99,102,241,0.3);
+  background: rgba(71,85,105,0.3);
   color: var(--text-primary);
 }
 
-/* ── Glassmorphism Cards ──────────────────────────────────────── */
+/* ── Solid White Professional Cards ────────────────────────────── */
 .glass-card {
   background: var(--bg-card);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-md);
+  box-shadow: var(--shadow-sm);
   transition: var(--transition-base);
 }
 
@@ -184,11 +182,9 @@ img, svg { display: block; }
 
 .glass-card-static {
   background: var(--bg-card);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-md);
+  box-shadow: var(--shadow-sm);
 }
 
 /* ── Gradient Utilities ───────────────────────────────────────── */
@@ -238,7 +234,7 @@ img, svg { display: block; }
 }
 
 .btn:focus-visible {
-  box-shadow: 0 0 0 3px rgba(99,102,241,0.4);
+  box-shadow: 0 0 0 3px rgba(71,85,105,0.4);
 }
 
 .btn:disabled {
@@ -353,9 +349,9 @@ img, svg { display: block; }
 }
 
 .input:focus {
-  border-color: #4f46e5; /* indigo-600 */
+  border-color: #475569; /* slate-600 */
   background: #ffffff;
-  box-shadow: 0 0 0 4px rgba(99, 102, 241, 0.1); /* ring-indigo-500/10 */
+  box-shadow: 0 0 0 4px rgba(71,85,105,0.1); /* ring-slate-500/10 */
 }
 
 .input-error {

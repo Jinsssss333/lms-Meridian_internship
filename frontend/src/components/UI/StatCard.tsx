@@ -52,8 +52,7 @@ export default function StatCard({
 
   return (
     <div style={{
-      background: 'rgba(0,0,0,0.035)',
-      backdropFilter: 'blur(20px)',
+      background: 'var(--bg-card)',
       border: `1px solid ${borderColor}`,
       borderRadius: 16,
       padding: 20,

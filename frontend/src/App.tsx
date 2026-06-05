@@ -28,6 +28,7 @@ import EmailTemplatesPage from './pages/templates/EmailTemplatesPage';
 import WhatsAppTemplatesPage from './pages/templates/WhatsAppTemplatesPage';
 import AssignFunctionalityPage from './pages/admin/AssignFunctionalityPage';
 import AssignMenuPage from './pages/admin/AssignMenuPage';
+import AddContactPage from './pages/contacts/AddContactPage';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -71,6 +72,8 @@ function AppRoutes() {
         <Route path="templates/whatsapp" element={<WhatsAppTemplatesPage />} />
         <Route path="admin/permissions" element={<AssignFunctionalityPage />} />
         <Route path="admin/menu" element={<AssignMenuPage />} />
+        <Route path="contacts/new" element={<AddContactPage />} />
+        <Route path="leads/new" element={<AddContactPage />} />
       </Route>
       <Route path="*" element={<Navigate to="/dashboard" replace />} />
     </Routes>

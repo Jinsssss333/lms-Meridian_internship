@@ -252,6 +252,7 @@ export interface FollowUp {
   status: string;
   lead_status: string;
   next_followup_date?: string;
+  next_followup_time?: string;
   is_overdue: boolean;
   performed_by_id: string;
   created_at: string;

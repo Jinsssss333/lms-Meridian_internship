@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { useQuery, useMutation } from '@tanstack/react-query';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Shield } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { permissionsApi } from '../../api/permissions';
@@ -16,6 +16,7 @@ function emptyPermMap(): PermMap {
 }
 
 export default function AssignFunctionalityPage() {
+  const qc = useQueryClient();
   const [selectedRole, setSelectedRole] = useState(ROLES[0]);
   const [perms, setPerms] = useState<PermMap>(emptyPermMap());
 
@@ -41,7 +42,10 @@ export default function AssignFunctionalityPage() {
       const payload = MODULES.map(m => ({ module: m, ...perms[m] }));
       return permissionsApi.savePermissions(selectedRole, payload);
     },
-    onSuccess: () => toast.success('Permissions saved'),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['permissions', selectedRole] });
+      toast.success('Permissions saved');
+    },
     onError: () => toast.error('Save failed'),
   });
 
@@ -123,11 +127,6 @@ export default function AssignFunctionalityPage() {
         )}
       </div>
 
-      <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 16 }}>
-        <button className="btn btn-primary" disabled={saveMutation.isPending} onClick={() => saveMutation.mutate()}>
-          {saveMutation.isPending ? 'Saving...' : 'Save Permissions'}
-        </button>
-      </div>
     </div>
   );
 }

@@ -1,11 +1,12 @@
 import { useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { useParams, useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { contactsApi } from '../../api/contacts';
 import { templatesApi } from '../../api/templates';
-import { ClipboardList } from 'lucide-react';
+import { usersApi } from '../../api/users';
+import { ClipboardList, ChevronLeft } from 'lucide-react';
 import toast from 'react-hot-toast';
-import type { Contact, FollowUp, EmailTemplate, WhatsAppTemplate } from '../../types';
+import type { Contact, FollowUp, EmailTemplate, WhatsAppTemplate, User } from '../../types';
 
 const BLANK_FORM = {
   reporting_details: '',
@@ -19,16 +20,16 @@ const BLANK_FORM = {
 
 export default function AddFollowupPage() {
   const { id } = useParams<{ id: string }>();
+  const navigate = useNavigate();
   const qc = useQueryClient();
   const [form, setForm] = useState(BLANK_FORM);
 
   // Load contact info
-  const { data: contacts } = useQuery<{ items: Contact[] }>({
-    queryKey: ['contact-detail', id],
-    queryFn: () => contactsApi.getContacts({ id }),
+  const { data: contact } = useQuery<Contact>({
+    queryKey: ['contact', id],
+    queryFn: () => contactsApi.getContact(id!),
     enabled: !!id,
   });
-  const contact = contacts?.items?.[0];
 
   // Load followup history
   const { data: followups, isLoading: fuLoading } = useQuery<FollowUp[]>({
@@ -47,6 +48,13 @@ export default function AddFollowupPage() {
     queryFn: () => templatesApi.getWhatsAppTemplates(),
   });
 
+  const { data: agents } = useQuery<User[]>({
+    queryKey: ['agents'],
+    queryFn: () => usersApi.getAgents(),
+  });
+
+  const agentMap = Object.fromEntries((agents ?? []).map(a => [a.id, `${a.first_name} ${a.last_name ?? ''}`.trim()]));
+
   const addFollowupMutation = useMutation({
     mutationFn: (data: unknown) => contactsApi.addFollowup(id!, data),
     onSuccess: () => {
@@ -57,7 +65,7 @@ export default function AddFollowupPage() {
     onError: () => toast.error('Failed to add follow-up'),
   });
 
-  function handleSubmit(e: React.FormEvent) {
+  function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!form.reporting_details.trim()) { toast.error('Reporting details are required'); return; }
     addFollowupMutation.mutate({
@@ -82,6 +90,9 @@ export default function AddFollowupPage() {
     <div className="page-wrapper">
       <div className="page-header">
         <div>
+          <button className="btn btn-ghost btn-sm" onClick={() => navigate(-1)} style={{ marginBottom: 8 }}>
+            <ChevronLeft size={15} /> Back
+          </button>
           <h1 className="page-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <ClipboardList size={20} style={{ color: 'var(--accent-blue)' }} /> Add Follow Up
           </h1>
@@ -201,7 +212,7 @@ export default function AddFollowupPage() {
               ) : followups.map((fu, idx) => (
                 <tr key={fu.id} style={{ borderBottom: '1px solid var(--border)' }}>
                   <td style={{ padding: '9px 14px', color: 'var(--text-muted)', fontSize: 12 }}>{idx + 1}</td>
-                  <td style={{ padding: '9px 14px', color: 'var(--text-secondary)' }}>{fu.performed_by_id}</td>
+                  <td style={{ padding: '9px 14px', color: 'var(--text-secondary)' }}>{agentMap[fu.performed_by_id] ?? fu.performed_by_id}</td>
                   <td style={{ padding: '9px 14px', color: 'var(--text-primary)', maxWidth: 220, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{fu.reporting_details}</td>
                   <td style={{ padding: '9px 14px', color: 'var(--text-muted)' }}>{new Date(fu.created_at).toLocaleDateString()}</td>
                   <td style={{ padding: '9px 14px', color: 'var(--text-muted)' }}>{fu.next_followup_date ?? '—'}</td>

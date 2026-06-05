@@ -3,7 +3,9 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Plus, Edit2, Trash2, CheckSquare } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { tasksApi } from '../../api/tasks';
-import type { ContactTask, TaskCategory, TaskLabel } from '../../types';
+import { usersApi } from '../../api/users';
+import { contactsApi } from '../../api/contacts';
+import type { ContactTask, TaskCategory, TaskLabel, Contact, User } from '../../types';
 
 const BLANK_FORM = {
   title: '',
@@ -15,7 +17,7 @@ const BLANK_FORM = {
   assigned_to_id: '',
   label_id: '',
   description: '',
-  status: 'Incomplete' as const,
+  status: 'Incomplete' as 'Incomplete' | 'Complete' | 'Overdue',
 };
 
 export default function TasksPage() {
@@ -50,6 +52,17 @@ export default function TasksPage() {
     queryKey: ['task-labels'],
     queryFn: () => tasksApi.getLabels(),
   });
+
+  const { data: agents } = useQuery<User[]>({
+    queryKey: ['agents'],
+    queryFn: () => usersApi.getAgents(),
+  });
+
+  const { data: contactsData } = useQuery<{ items: Contact[] }>({
+    queryKey: ['contacts-all'],
+    queryFn: () => contactsApi.getContacts({ limit: 1000 }), // Simple approach for dropdown
+  });
+  const contactsList = contactsData?.items ?? [];
 
   const createMutation = useMutation({
     mutationFn: (d: unknown) => tasksApi.createTask(d),
@@ -93,6 +106,8 @@ export default function TasksPage() {
 
   const catMap = Object.fromEntries((categories ?? []).map(c => [c.id, c.name]));
   const labelMap = Object.fromEntries((labels ?? []).map(l => [l.id, l]));
+  const agentMap = Object.fromEntries((agents ?? []).map(a => [a.id, `${a.first_name} ${a.last_name ?? ''}`.trim()]));
+  const contactMap = Object.fromEntries(contactsList.map(c => [c.id, c.contact_person]));
 
   return (
     <div className="page-wrapper">
@@ -149,10 +164,10 @@ export default function TasksPage() {
                     <td style={{ padding: '10px 14px', color: 'var(--text-muted)' }}>{page * limit + idx + 1}</td>
                     <td style={{ padding: '10px 14px', fontWeight: 600, color: 'var(--text-primary)', maxWidth: 180, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{task.title}</td>
                     <td style={{ padding: '10px 14px', color: 'var(--text-secondary)' }}>{catMap[task.category_id ?? ''] ?? '—'}</td>
-                    <td style={{ padding: '10px 14px', color: 'var(--text-secondary)' }}>{task.contact_id ?? '—'}</td>
+                    <td style={{ padding: '10px 14px', color: 'var(--text-secondary)' }}>{task.contact_id ? (contactMap[task.contact_id] ?? task.contact_id) : '—'}</td>
                     <td style={{ padding: '10px 14px', color: 'var(--text-muted)' }}>{task.start_date}</td>
                     <td style={{ padding: '10px 14px', color: task.without_due_date ? 'var(--text-muted)' : 'var(--text-secondary)' }}>{task.without_due_date ? 'No due date' : (task.due_date ?? '—')}</td>
-                    <td style={{ padding: '10px 14px', color: 'var(--text-secondary)' }}>{task.assigned_to_id}</td>
+                    <td style={{ padding: '10px 14px', color: 'var(--text-secondary)' }}>{task.assigned_to_id ? (agentMap[task.assigned_to_id] ?? task.assigned_to_id) : '—'}</td>
                     <td style={{ padding: '10px 14px' }}>
                       {label ? (
                         <span style={{ padding: '3px 10px', borderRadius: 20, fontSize: 11, fontWeight: 700, background: label.color + '22', color: label.color, border: `1px solid ${label.color}44` }}>
@@ -222,8 +237,11 @@ export default function TasksPage() {
                 </div>
               </div>
               <div className="form-group">
-                <label>Contact ID (optional)</label>
-                <input className="form-input" value={form.contact_id} onChange={e => setForm(f => ({ ...f, contact_id: e.target.value }))} placeholder="Contact ID" />
+                <label>Contact (optional)</label>
+                <select className="form-input" value={form.contact_id} onChange={e => setForm(f => ({ ...f, contact_id: e.target.value }))}>
+                  <option value="">— Select Contact —</option>
+                  {contactsList.map(c => <option key={c.id} value={c.id}>{c.contact_person} {c.company_name ? `(${c.company_name})` : ''}</option>)}
+                </select>
               </div>
               <div className="form-row">
                 <div className="form-group">
@@ -240,8 +258,11 @@ export default function TasksPage() {
                 <label htmlFor="no-due" style={{ margin: 0, cursor: 'pointer', fontWeight: 500, color: 'var(--text-secondary)' }}>No due date</label>
               </div>
               <div className="form-group">
-                <label>Assigned To (User ID)</label>
-                <input className="form-input" value={form.assigned_to_id} onChange={e => setForm(f => ({ ...f, assigned_to_id: e.target.value }))} placeholder="User ID" />
+                <label>Assigned To <span style={{ color: 'var(--danger)' }}>*</span></label>
+                <select className="form-input" value={form.assigned_to_id} onChange={e => setForm(f => ({ ...f, assigned_to_id: e.target.value }))}>
+                  <option value="">— Select Agent —</option>
+                  {(agents ?? []).map(a => <option key={a.id} value={a.id}>{a.first_name} {a.last_name ?? ''}</option>)}
+                </select>
               </div>
               <div className="form-group">
                 <label>Status</label>

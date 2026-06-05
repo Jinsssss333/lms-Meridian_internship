@@ -235,6 +235,7 @@ export default function Sidebar({ collapsed, onToggle }: SidebarProps) {
                 <NavLink
                   key={item.to}
                   to={item.to}
+                  end
                   title={collapsed ? item.label : undefined}
                   style={({ isActive }) => ({
                     display:    'flex',

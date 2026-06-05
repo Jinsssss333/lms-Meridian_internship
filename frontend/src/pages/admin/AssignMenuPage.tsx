@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { useQuery, useMutation } from '@tanstack/react-query';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Menu, Plus, GripVertical } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { permissionsApi } from '../../api/permissions';
@@ -32,6 +32,7 @@ const ALL_MENU_ITEMS = [
 interface AssignedItem { key: string; label: string; sort_order: number; }
 
 export default function AssignMenuPage() {
+  const qc = useQueryClient();
   const [selectedRole, setSelectedRole] = useState(ROLES[0]);
   const [leftChecked, setLeftChecked] = useState<Set<string>>(new Set());
   const [assigned, setAssigned] = useState<AssignedItem[]>([]);
@@ -91,7 +92,10 @@ export default function AssignMenuPage() {
       const payload = assigned.map(a => ({ menu_key: a.key, is_visible: true, sort_order: a.sort_order }));
       return permissionsApi.saveMenuAssignments(selectedRole, payload);
     },
-    onSuccess: () => toast.success('Menu saved'),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['menu-assignments', selectedRole] });
+      toast.success('Menu saved');
+    },
     onError: () => toast.error('Save failed'),
   });
 
@@ -176,11 +180,6 @@ export default function AssignMenuPage() {
         </div>
       )}
 
-      <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 16 }}>
-        <button className="btn btn-primary" disabled={saveMutation.isPending} onClick={() => saveMutation.mutate()}>
-          {saveMutation.isPending ? 'Saving...' : 'Save Menu'}
-        </button>
-      </div>
     </div>
   );
 }

@@ -13,8 +13,8 @@ export type CreateUserPayload = {
 
 export const usersApi = {
   getUsers: async (): Promise<User[]> => {
-    const { data } = await apiClient.get<User[]>('/users')
-    return data
+    const { data } = await apiClient.get<{items: User[]}>('/users')
+    return data.items
   },
 
   getUser: async (id: string): Promise<User> => {
@@ -50,9 +50,9 @@ export const usersApi = {
   },
 
   getAgents: async (): Promise<User[]> => {
-    const { data } = await apiClient.get<User[]>('/users', {
+    const { data } = await apiClient.get<{items: User[]}>('/users', {
       params: { role: 'Sales Executive,TL' },
     })
-    return data
+    return data.items || []
   },
 }

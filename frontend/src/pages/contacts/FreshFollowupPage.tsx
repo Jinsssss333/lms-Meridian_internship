@@ -3,8 +3,9 @@ import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { Search, Zap } from 'lucide-react';
 import { contactsApi } from '../../api/contacts';
+import { usersApi } from '../../api/users';
 import { useAuth } from '../../hooks/useAuth';
-import type { Contact } from '../../types';
+import type { Contact, User } from '../../types';
 
 export default function FreshFollowupPage() {
   const navigate = useNavigate();
@@ -21,9 +22,16 @@ export default function FreshFollowupPage() {
     queryFn: () => contactsApi.getFreshFollowups(params),
   });
 
+  const { data: agents } = useQuery<User[]>({
+    queryKey: ['agents'],
+    queryFn: () => usersApi.getAgents(),
+  });
+
   const items = data?.items ?? [];
   const total = data?.total ?? 0;
   const totalPages = Math.ceil(total / limit);
+
+  const agentMap = Object.fromEntries((agents ?? []).map(a => [a.id, `${a.first_name} ${a.last_name ?? ''}`.trim()]));
 
   return (
     <div className="page-wrapper">
@@ -68,12 +76,12 @@ export default function FreshFollowupPage() {
                   onMouseEnter={e => (e.currentTarget.style.background = 'var(--bg-input)')}
                   onMouseLeave={e => (e.currentTarget.style.background = 'transparent')}>
                   <td style={{ padding: '10px 14px', color: 'var(--text-muted)' }}>{page * limit + idx + 1}</td>
-                  <td style={{ padding: '10px 14px', color: 'var(--text-secondary)' }}>{item.allocated_to_id ?? '—'}</td>
                   <td style={{ padding: '10px 14px', fontWeight: 600, color: 'var(--text-primary)' }}>{item.company_name || '—'}</td>
                   <td style={{ padding: '10px 14px', color: 'var(--text-primary)' }}>{item.contact_person}</td>
+                  <td style={{ padding: '10px 14px', color: 'var(--text-secondary)' }}>{item.allocated_to_id ? (agentMap[item.allocated_to_id] ?? item.allocated_to_id) : '—'}</td>
                   <td style={{ padding: '10px 14px', color: 'var(--text-secondary)', fontFamily: 'monospace' }}>{item.mobile}</td>
-                  <td style={{ padding: '10px 14px', color: 'var(--text-secondary)' }}>{item.lead_for_id ?? '—'}</td>
-                  <td style={{ padding: '10px 14px', color: 'var(--text-secondary)' }}>{item.lead_source_id ?? '—'}</td>
+                  <td style={{ padding: '10px 14px', color: 'var(--text-muted)' }}>{item.lead_for_id ?? '—'}</td>
+                  <td style={{ padding: '10px 14px', color: 'var(--text-muted)' }}>{item.lead_source_id ?? '—'}</td>
                   <td style={{ padding: '10px 14px' }}>
                     <span style={{ padding: '3px 8px', borderRadius: 6, fontSize: 12, fontWeight: 600, background: 'var(--bg-input)', color: 'var(--text-secondary)', border: '1px solid var(--border)' }}>
                       {item.lead_status}

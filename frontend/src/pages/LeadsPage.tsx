@@ -1,10 +1,10 @@
 import { useState } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import {
-  BarChart2, Filter, Search, Plus, UserCheck, RefreshCw,
-  AlertTriangle, Clock, ChevronDown, Download
+  Search, Plus, RefreshCw, AlertTriangle, Clock, Download
 } from 'lucide-react';
 import { useLeads, type LeadFilters } from '../hooks/useLeads';
+import { leadsApi } from '../api/leads';
 import { Badge } from '../components/UI/Badge';
 import DataTable from '../components/UI/DataTable';
 import { formatDistanceToNow } from 'date-fns';
@@ -19,6 +19,24 @@ export default function LeadsPage() {
   const [filters, setFilters] = useState<LeadFilters>({ page: 1, page_size: 25 });
   const [search, setSearch] = useState('');
   const { data, isLoading, isFetching, refetch } = useLeads({ ...filters, search: search || undefined });
+
+  async function handleExport() {
+    try {
+      toast.loading('Preparing export...');
+      const blob = await leadsApi.exportLeads({ ...filters, search: search || undefined });
+      const url = URL.createObjectURL(blob as Blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `leads_export_${new Date().toISOString().split('T')[0]}.xlsx`;
+      a.click();
+      URL.revokeObjectURL(url);
+      toast.dismiss();
+      toast.success('Export downloaded!');
+    } catch {
+      toast.dismiss();
+      toast.error('Export failed');
+    }
+  }
 
   const leads = data?.items ?? [];
   const total = data?.total ?? 0;
@@ -119,11 +137,11 @@ export default function LeadsPage() {
             <RefreshCw size={15} className={isFetching ? 'spin' : ''} />
             Refresh
           </button>
-          <button className="btn btn-ghost">
+          <button className="btn btn-ghost" onClick={handleExport}>
             <Download size={15} /> Export
           </button>
-          <button className="btn btn-primary" onClick={() => navigate('/leads/new')}>
-            <Plus size={15} /> Add Lead
+          <button className="btn btn-primary" onClick={() => navigate('/contacts/new')}>
+            <Plus size={15} /> Add Contact
           </button>
         </div>
       </div>

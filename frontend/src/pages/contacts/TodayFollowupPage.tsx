@@ -3,23 +3,36 @@ import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { Calendar } from 'lucide-react';
 import { contactsApi } from '../../api/contacts';
-import type { Contact } from '../../types';
+import { usersApi } from '../../api/users';
+import { useAuth } from '../../hooks/useAuth';
+import type { Contact, User } from '../../types';
 
 export default function TodayFollowupPage() {
   const navigate = useNavigate();
+  const { user } = useAuth();
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(0);
   const limit = 20;
   const today = new Date().toISOString().split('T')[0];
 
+  const params: Record<string, unknown> = { search, skip: page * limit, limit, next_followup_date: today };
+  if (user?.role === 'Sales Executive') params.allocated_to_id = user.id;
+
   const { data, isLoading } = useQuery<{ items: (Contact & { next_followup_date?: string; next_followup_time?: string; total_followup?: number; is_overdue?: boolean; allocated_to_name?: string })[]; total: number }>({
-    queryKey: ['today-followups', search, page],
-    queryFn: () => contactsApi.getTodayFollowups({ search, skip: page * limit, limit, next_followup_date: today }),
+    queryKey: ['today-followups', search, page, user?.id],
+    queryFn: () => contactsApi.getTodayFollowups(params),
+  });
+
+  const { data: agents } = useQuery<User[]>({
+    queryKey: ['agents'],
+    queryFn: () => usersApi.getAgents(),
   });
 
   const items = data?.items ?? [];
   const total = data?.total ?? 0;
   const totalPages = Math.ceil(total / limit);
+
+  const agentMap = Object.fromEntries((agents ?? []).map(a => [a.id, `${a.first_name} ${a.last_name ?? ''}`.trim()]));
 
   return (
     <div className="page-wrapper">
@@ -72,7 +85,7 @@ export default function TodayFollowupPage() {
                   <td style={{ padding: '10px 14px', color: 'var(--text-secondary)' }}>{item.next_followup_time ?? '—'}</td>
                   <td style={{ padding: '10px 14px', fontWeight: 600, color: 'var(--text-primary)' }}>{item.company_name || '—'}</td>
                   <td style={{ padding: '10px 14px', color: 'var(--text-primary)' }}>{item.contact_person}</td>
-                  <td style={{ padding: '10px 14px', color: 'var(--text-secondary)' }}>{item.allocated_to_name ?? item.allocated_to_id ?? '—'}</td>
+                  <td style={{ padding: '10px 14px', color: 'var(--text-secondary)' }}>{item.allocated_to_name ?? (agentMap[item.allocated_to_id ?? ''] ?? item.allocated_to_id) ?? '—'}</td>
                   <td style={{ padding: '10px 14px', color: 'var(--text-secondary)', fontFamily: 'monospace' }}>{item.mobile}</td>
                   <td style={{ padding: '10px 14px', color: 'var(--text-muted)', textAlign: 'center' }}>{item.total_followup ?? 0}</td>
                 </tr>

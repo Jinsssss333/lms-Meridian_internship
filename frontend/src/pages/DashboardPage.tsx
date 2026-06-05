@@ -53,8 +53,8 @@ const DEV_INITIAL_USER = {
 }
 
 // ─── Color palettes ───────────────────────────────────────────────────────────
-const FUNNEL_COLORS  = ['#6366f1', '#7c3aed', '#8b5cf6', '#a78bfa', '#c4b5fd', '#ddd6fe']
-const SOURCE_COLORS  = ['#6366f1', '#8b5cf6', '#06b6d4', '#10b981', '#f59e0b', '#ef4444']
+const FUNNEL_COLORS  = ['#1e293b', '#334155', '#475569', '#64748b', '#94a3b8', '#cbd5e1']
+const SOURCE_COLORS  = ['#475569', '#64748b', '#06b6d4', '#10b981', '#f59e0b', '#ef4444']
 const CALL_OUTCOMES  = ['Answered – Interested', 'Answered – Not Interested', 'No Answer', 'Busy', 'Wrong Number', 'Callback Requested']
 
 // ─── Masking helpers ──────────────────────────────────────────────────────────
@@ -88,7 +88,7 @@ function SectionHeader({ title, action, onAction }: {
 // ─── Activity icon ────────────────────────────────────────────────────────────
 function ActivityIcon({ type }: { type: string }) {
   const icons: Record<string, { icon: React.ReactNode; bg: string }> = {
-    call:         { icon: <Activity size={12} color="#6366f1" />, bg: 'rgba(99,102,241,0.15)' },
+    call:         { icon: <Activity size={12} color="#475569" />, bg: 'rgba(71,85,105,0.15)' },
     email:        { icon: <Activity size={12} color="#06b6d4" />, bg: 'rgba(6,182,212,0.15)' },
     stage_change: { icon: <RefreshCw size={12} color="#10b981" />, bg: 'rgba(16,185,129,0.15)' },
     note:         { icon: <Star size={12} color="#f59e0b" />, bg: 'rgba(245,158,11,0.15)' },
@@ -184,7 +184,7 @@ function LogCallOutcomeDrawer({
                     padding: '10px 14px',
                     borderRadius: 'var(--radius-md)',
                     border: `1px solid ${outcome === opt ? 'var(--accent-primary)' : 'var(--border)'}`,
-                    background: outcome === opt ? 'rgba(99,102,241,0.12)' : 'var(--bg-card)',
+                    background: outcome === opt ? 'rgba(71,85,105,0.12)' : 'var(--bg-card)',
                     color: outcome === opt ? 'var(--accent-primary)' : 'var(--text-secondary)',
                     textAlign: 'left', fontSize: 13, cursor: 'pointer',
                     fontWeight: outcome === opt ? 600 : 400,
@@ -374,7 +374,7 @@ function DevRoleSwitcher({
   }, [])
 
   const roleColors: Record<UserRole, string> = {
-    'Sales Head':      '#6366f1',
+    'Sales Head':      '#475569',
     'TL':              '#06b6d4',
     'Sales Executive': '#10b981',
     'Admin':           '#f59e0b',
@@ -398,7 +398,7 @@ function DevRoleSwitcher({
       >
         <span style={{
           width: 7, height: 7, borderRadius: '50%',
-          background: roleColors[current] ?? '#6366f1',
+          background: roleColors[current] ?? '#475569',
           display: 'inline-block',
         }} />
         DEV: {current}
@@ -708,7 +708,7 @@ export default function DashboardPage() {
                       <div>
                         <span style={{
                           fontSize: 11, fontWeight: 600,
-                          background: 'rgba(99,102,241,0.12)', color: 'var(--accent-primary)',
+                          background: 'rgba(71,85,105,0.12)', color: 'var(--accent-primary)',
                           padding: '2px 8px', borderRadius: 99,
                         }}>
                           {lead.pipeline_stage ?? 'New'}
@@ -865,7 +865,7 @@ export default function DashboardPage() {
                     </div>
                     <span style={{
                       fontSize: 11, fontWeight: 600,
-                      background: 'rgba(99,102,241,0.12)', color: 'var(--accent-primary)',
+                      background: 'rgba(71,85,105,0.12)', color: 'var(--accent-primary)',
                       padding: '2px 8px', borderRadius: 99, textAlign: 'center',
                     }}>
                       {lead.pipeline_stage ?? 'New'}

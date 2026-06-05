@@ -1,212 +1,174 @@
 import { useState, useRef } from 'react';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Plus, Edit2, Trash2, MessageCircle } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
+import { MessageCircle, Bold, Italic, Strikethrough, Image as ImageIcon, Send, X } from 'lucide-react';
 import toast from 'react-hot-toast';
-import { templatesApi } from '../../api/templates';
-import type { WhatsAppTemplate } from '../../types';
-
-const BLANK_FORM = { category: 'Leads', title: '', message: '', is_active: true };
-const CATEGORIES = ['Leads', 'Follow-up', 'Reminder', 'Promotional'];
-const VARIABLE_CHIPS = ['[Name]', '[EmailId]', '[Mobileno]', '[Companyname]', '[Whatsappno]', '[Address]', '[State]', '[City]', '[Pincode]', '[LeadFor]', '[Sender_Name]', '[Sender_MailId]', '[Sender_Mobileno]'];
-const MAX_CHARS = 1024;
+import { leadsApi } from '../../api/leads';
+import { messagesApi } from '../../api/messages';
+import type { Lead } from '../../types';
 
 export default function WhatsAppTemplatesPage() {
-  const qc = useQueryClient();
-  const [showModal, setShowModal] = useState(false);
-  const [editItem, setEditItem] = useState<WhatsAppTemplate | null>(null);
-  const [form, setForm] = useState(BLANK_FORM);
-  const [page, setPage] = useState(0);
-  const msgRef = useRef<HTMLTextAreaElement>(null);
-  const limit = 20;
+  const [selectedLeadId, setSelectedLeadId] = useState<string>('');
+  const [form, setForm] = useState({
+    name: '',
+    mobile: '',
+    message: ''
+  });
+  const [file, setFile] = useState<File | null>(null);
+  const [isSending, setIsSending] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const { data: templates, isLoading } = useQuery<WhatsAppTemplate[]>({
-    queryKey: ['wa-templates'],
-    queryFn: () => templatesApi.getWhatsAppTemplates(),
+  const { data: leadsData } = useQuery({
+    queryKey: ['leads-dropdown'],
+    queryFn: () => leadsApi.getLeads({ page_size: 100 }),
   });
 
-  const createMutation = useMutation({
-    mutationFn: (d: unknown) => templatesApi.createWhatsAppTemplate(d),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['wa-templates'] }); closeModal(); toast.success('Template created'); },
-    onError: () => toast.error('Failed to create'),
-  });
+  const leads = leadsData?.items ?? [];
 
-  const updateMutation = useMutation({
-    mutationFn: ({ id, ...d }: { id: string } & Record<string, unknown>) => templatesApi.updateWhatsAppTemplate(id, d),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['wa-templates'] }); closeModal(); toast.success('Updated'); },
-    onError: () => toast.error('Update failed'),
-  });
+  const handleLeadChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
+    const id = e.target.value;
+    setSelectedLeadId(id);
+    const lead = leads.find(l => l.id === id);
+    if (lead) {
+      setForm(f => ({
+        ...f,
+        name: `${lead.first_name} ${lead.last_name || ''}`.trim(),
+        mobile: lead.phone || '',
+      }));
+    } else {
+      setForm(f => ({ ...f, name: '', mobile: '' }));
+    }
+  };
 
-  const deleteMutation = useMutation({
-    mutationFn: (id: string) => templatesApi.deleteWhatsAppTemplate(id),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['wa-templates'] }); toast.success('Deleted'); },
-    onError: () => toast.error('Delete failed'),
-  });
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (e.target.files && e.target.files[0]) {
+      setFile(e.target.files[0]);
+    }
+  };
 
-  function openAdd() { setEditItem(null); setForm(BLANK_FORM); setShowModal(true); }
-  function openEdit(item: WhatsAppTemplate) {
-    setEditItem(item);
-    setForm({ category: item.category, title: item.title, message: item.message, is_active: item.is_active });
-    setShowModal(true);
-  }
-  function closeModal() { setShowModal(false); setEditItem(null); }
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!form.mobile.trim()) return toast.error('Mobile number is required');
+    if (!form.message.trim()) return toast.error('Message is required');
 
-  function insertVariable(v: string) {
-    const el = msgRef.current;
-    if (!el) return;
-    const start = el.selectionStart ?? form.message.length;
-    const end = el.selectionEnd ?? form.message.length;
-    const newMsg = form.message.slice(0, start) + v + form.message.slice(end);
-    setForm(f => ({ ...f, message: newMsg }));
-    setTimeout(() => { el.focus(); el.setSelectionRange(start + v.length, start + v.length); }, 0);
-  }
+    try {
+      setIsSending(true);
+      const formData = new FormData();
+      formData.append('mobile', form.mobile);
+      formData.append('message', form.message);
+      if (form.name) formData.append('name', form.name);
+      if (file) formData.append('attachment', file);
 
-  function handleSubmit() {
-    if (!form.title.trim()) { toast.error('Title required'); return; }
-    if (!form.message.trim()) { toast.error('Message required'); return; }
-    const payload = { category: form.category, title: form.title.trim(), message: form.message, is_active: form.is_active };
-    if (editItem) updateMutation.mutate({ id: editItem.id, ...payload });
-    else createMutation.mutate(payload);
-  }
+      await messagesApi.sendWhatsApp(formData);
+      toast.success('WhatsApp message queued successfully!');
 
-  const items = templates ?? [];
-  const pagedItems = items.slice(page * limit, (page + 1) * limit);
-  const totalPages = Math.ceil(items.length / limit);
-
-  const catColor: Record<string, string> = { 'Leads': 'var(--accent-blue)', 'Follow-up': 'var(--success)', 'Reminder': 'var(--warning)', 'Promotional': 'var(--accent-purple)' };
+      // Reset form
+      setForm({
+        name: '', mobile: '',
+        message: ''
+      });
+      setSelectedLeadId('');
+      setFile(null);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    } catch (err) {
+      toast.error('Failed to send WhatsApp message');
+    } finally {
+      setIsSending(false);
+    }
+  };
 
   return (
     <div className="page-wrapper">
-      <div className="page-header">
+      <div className="page-header" style={{ marginBottom: 20 }}>
         <div>
           <h1 className="page-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <MessageCircle size={20} style={{ color: '#25D366' }} /> WhatsApp Templates
+            <MessageCircle size={20} style={{ color: 'var(--success)' }} /> Send Welcome WhatsApp
           </h1>
-          <p className="page-subtitle">{items.length} templates</p>
+          <p className="page-subtitle">Send a direct WhatsApp message to a lead</p>
         </div>
-        <button className="btn btn-primary" onClick={openAdd}><Plus size={15} /> Add Template</button>
       </div>
 
-      <div className="glass-card-static" style={{ overflow: 'hidden' }}>
-        {isLoading ? (
-          <div style={{ padding: 40, textAlign: 'center', color: 'var(--text-muted)' }}>Loading...</div>
-        ) : (
-          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13.5 }}>
-            <thead>
-              <tr style={{ borderBottom: '1px solid var(--border)' }}>
-                {['SR No', 'Category', 'Title', 'Message Preview', 'Status', 'Edit', 'Delete'].map(h => (
-                  <th key={h} style={{ padding: '11px 14px', textAlign: 'left', fontWeight: 600, color: 'var(--text-muted)', fontSize: 12, textTransform: 'uppercase', letterSpacing: '0.05em' }}>{h}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {pagedItems.length === 0 ? (
-                <tr><td colSpan={7} style={{ padding: 32, textAlign: 'center', color: 'var(--text-muted)' }}>No WhatsApp templates yet</td></tr>
-              ) : pagedItems.map((item, idx) => (
-                <tr key={item.id} style={{ borderBottom: '1px solid var(--border)', transition: 'background 0.15s' }}
-                  onMouseEnter={e => (e.currentTarget.style.background = 'var(--bg-input)')}
-                  onMouseLeave={e => (e.currentTarget.style.background = 'transparent')}>
-                  <td style={{ padding: '10px 14px', color: 'var(--text-muted)' }}>{page * limit + idx + 1}</td>
-                  <td style={{ padding: '10px 14px' }}>
-                    <span style={{ padding: '3px 8px', borderRadius: 5, fontSize: 11, fontWeight: 700, background: (catColor[item.category] ?? 'var(--text-muted)') + '18', color: catColor[item.category] ?? 'var(--text-muted)', border: `1px solid ${catColor[item.category] ?? 'var(--border)'}44` }}>
-                      {item.category}
-                    </span>
-                  </td>
-                  <td style={{ padding: '10px 14px', fontWeight: 600, color: 'var(--text-primary)' }}>{item.title}</td>
-                  <td style={{ padding: '10px 14px', color: 'var(--text-secondary)', maxWidth: 260, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{item.message}</td>
-                  <td style={{ padding: '10px 14px' }}>
-                    <span className={`status-dot ${item.is_active ? 'status-dot--active' : 'status-dot--inactive'}`}>
-                      {item.is_active ? 'Active' : 'Inactive'}
-                    </span>
-                  </td>
-                  <td style={{ padding: '10px 14px' }}>
-                    <button className="btn btn-ghost btn-sm" onClick={() => openEdit(item)}><Edit2 size={14} /></button>
-                  </td>
-                  <td style={{ padding: '10px 14px' }}>
-                    <button className="btn btn-ghost btn-sm" style={{ color: 'var(--danger)' }}
-                      onClick={() => { if (confirm(`Delete "${item.title}"?`)) deleteMutation.mutate(item.id); }}>
-                      <Trash2 size={14} />
-                    </button>
-                  </td>
-                </tr>
+      <div className="glass-card-static" style={{ padding: '24px 32px' }}>
+        <form onSubmit={handleSubmit}>
+
+          <div className="form-group" style={{ marginBottom: 20 }}>
+            <label style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-secondary)' }}>AUTOFILL FROM LEAD</label>
+            <select className="form-input" value={selectedLeadId} onChange={handleLeadChange}>
+              <option value="">-- Select a Lead --</option>
+              {leads.map(l => (
+                <option key={l.id} value={l.id}>{l.first_name} {l.last_name} ({l.phone || 'No mobile'})</option>
               ))}
-            </tbody>
-          </table>
-        )}
-      </div>
-
-      {totalPages > 1 && (
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 14, fontSize: 13, color: 'var(--text-secondary)' }}>
-          <span>Showing {page * limit + 1}–{Math.min((page + 1) * limit, items.length)} of {items.length}</span>
-          <div style={{ display: 'flex', gap: 6 }}>
-            <button className="btn btn-ghost btn-sm" disabled={page === 0} onClick={() => setPage(p => p - 1)}>Prev</button>
-            <button className="btn btn-ghost btn-sm" disabled={page >= totalPages - 1} onClick={() => setPage(p => p + 1)}>Next</button>
+            </select>
           </div>
-        </div>
-      )}
 
-      {/* Modal */}
-      {showModal && (
-        <div className="modal-overlay" onClick={closeModal}>
-          <div className="modal" style={{ maxWidth: 560 }} onClick={e => e.stopPropagation()}>
-            <div className="modal-header">
-              <h2 className="modal-title">{editItem ? 'Edit WA Template' : 'Add WA Template'}</h2>
-              <button className="modal-close" onClick={closeModal}>×</button>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 24 }}>
+            <div className="form-group" style={{ margin: 0 }}>
+              <label style={{ fontSize: 11, color: 'var(--text-muted)' }}>Name</label>
+              <input className="form-input" value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} placeholder="Lead Name" />
             </div>
-            <div className="modal-body">
-              <div className="form-row">
-                <div className="form-group">
-                  <label>Category</label>
-                  <select className="form-input" value={form.category} onChange={e => setForm(f => ({ ...f, category: e.target.value }))}>
-                    {CATEGORIES.map(c => <option key={c}>{c}</option>)}
-                  </select>
-                </div>
-                <div className="form-group">
-                  <label>Status</label>
-                  <select className="form-input" value={form.is_active ? 'active' : 'inactive'} onChange={e => setForm(f => ({ ...f, is_active: e.target.value === 'active' }))}>
-                    <option value="active">Active</option>
-                    <option value="inactive">Inactive</option>
-                  </select>
-                </div>
-              </div>
-              <div className="form-group">
-                <label>Title <span style={{ color: 'var(--danger)' }}>*</span></label>
-                <input className="form-input" value={form.title} onChange={e => setForm(f => ({ ...f, title: e.target.value }))} placeholder="Template title" />
-              </div>
-              <div className="form-group">
-                <label>Message <span style={{ color: 'var(--danger)' }}>*</span></label>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginBottom: 8 }}>
-                  {VARIABLE_CHIPS.map(v => (
-                    <button key={v} type="button"
-                      style={{ padding: '2px 8px', borderRadius: 20, fontSize: 10.5, fontWeight: 600, background: 'rgba(37,211,102,0.1)', color: '#15803d', border: '1px solid rgba(37,211,102,0.3)', cursor: 'pointer', fontFamily: 'monospace' }}
-                      onClick={() => insertVariable(v)}>
-                      {v}
-                    </button>
-                  ))}
-                </div>
-                <textarea
-                  ref={msgRef}
-                  className="form-input"
-                  rows={6}
-                  maxLength={MAX_CHARS}
-                  value={form.message}
-                  onChange={e => setForm(f => ({ ...f, message: e.target.value }))}
-                  placeholder="Hi [Name], ..."
-                  style={{ resize: 'vertical' }}
-                />
-                <div style={{ textAlign: 'right', fontSize: 11.5, color: form.message.length > MAX_CHARS * 0.9 ? 'var(--warning)' : 'var(--text-muted)', marginTop: 4 }}>
-                  {form.message.length}/{MAX_CHARS}
-                </div>
-              </div>
+            <div className="form-group" style={{ margin: 0 }}>
+              <label style={{ fontSize: 11, color: 'var(--text-muted)' }}>Mobile Number (WhatsApp)</label>
+              <input className="form-input" value={form.mobile} onChange={e => setForm(f => ({ ...f, mobile: e.target.value }))} placeholder="+91..." />
             </div>
-            <div className="modal-footer">
-              <button className="btn btn-ghost" onClick={closeModal}>Cancel</button>
-              <button className="btn btn-primary" disabled={createMutation.isPending || updateMutation.isPending} onClick={handleSubmit}>
-                {editItem ? 'Save Changes' : 'Create Template'}
+          </div>
+
+          <div className="form-group">
+            <label style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 8, display: 'block' }}>Message</label>
+            <div style={{ border: '1px solid var(--border)', borderRadius: 8, overflow: 'hidden' }}>
+              <div style={{
+                display: 'flex', alignItems: 'center', gap: 12, padding: '8px 12px',
+                borderBottom: '1px solid var(--border)', background: 'var(--bg-input)'
+              }}>
+                <div style={{ display: 'flex', gap: 4 }}>
+                  <button type="button" className="btn btn-ghost btn-sm" style={{ padding: 4 }} onClick={() => setForm(f => ({ ...f, message: f.message + '*' }))} title="Bold"><Bold size={14} /></button>
+                  <button type="button" className="btn btn-ghost btn-sm" style={{ padding: 4 }} onClick={() => setForm(f => ({ ...f, message: f.message + '_' }))} title="Italic"><Italic size={14} /></button>
+                  <button type="button" className="btn btn-ghost btn-sm" style={{ padding: 4 }} onClick={() => setForm(f => ({ ...f, message: f.message + '~' }))} title="Strikethrough"><Strikethrough size={14} /></button>
+                </div>
+              </div>
+              <textarea
+                style={{
+                  width: '100%', border: 'none', padding: 16, background: 'transparent',
+                  color: 'var(--text-primary)', fontSize: 14, lineHeight: 1.5, resize: 'vertical', minHeight: 150
+                }}
+                value={form.message}
+                onChange={e => setForm(f => ({ ...f, message: e.target.value }))}
+                placeholder="Type your WhatsApp message here..."
+              />
+            </div>
+            <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>Use *bold*, _italic_, and ~strikethrough~ for formatting.</div>
+          </div>
+
+          <div className="form-group" style={{ marginTop: 20 }}>
+            <label style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)', display: 'block', marginBottom: 8 }}>Attachment (Optional Image)</label>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+              <input
+                type="file"
+                ref={fileInputRef}
+                style={{ display: 'none' }}
+                onChange={handleFileChange}
+                accept="image/*"
+              />
+              <button type="button" className="btn btn-ghost" style={{ display: 'flex', alignItems: 'center', gap: 6 }} onClick={() => fileInputRef.current?.click()}>
+                <ImageIcon size={16} /> Attach Image
               </button>
+              {file && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, color: 'var(--text-secondary)', background: 'var(--bg-input)', padding: '4px 10px', borderRadius: 20 }}>
+                  <span style={{ maxWidth: 200, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{file.name}</span>
+                  <X size={14} style={{ cursor: 'pointer', color: 'var(--danger)' }} onClick={() => { setFile(null); if (fileInputRef.current) fileInputRef.current.value = ''; }} />
+                </div>
+              )}
             </div>
           </div>
-        </div>
-      )}
+
+          <div style={{ display: 'flex', gap: 12, marginTop: 32 }}>
+            <button type="submit" className="btn btn-primary" disabled={isSending} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '10px 24px' }}>
+              <Send size={16} /> {isSending ? 'Sending...' : 'Send WhatsApp'}
+            </button>
+            <button type="button" className="btn btn-ghost" style={{ border: '1px solid var(--border)', padding: '10px 24px' }}>
+              Skip
+            </button>
+          </div>
+        </form>
+      </div>
     </div>
   );
 }
