@@ -117,7 +117,6 @@ async def get_eligible_agents(
         .where(
             User.is_active == True,
             User.is_eligible_for_routing == True,
-            User.current_active_leads < User.max_active_leads_cap,
         )
         .order_by(User.weighted_share.desc(), User.current_active_leads.asc())
     )
@@ -140,6 +139,25 @@ async def get_eligible_agents(
         logger.warning("No senior agents for HOT lead — falling back to all eligible agents")
 
     return all_eligible
+
+
+# ─── Dynamic Capacity Check ───────────────────────────────────────────────────
+
+async def get_agent_active_lead_count(agent_id: UUID, db: AsyncSession) -> int:
+    """
+    Dynamic Lead Capacity Query.
+    Counts active leads assigned to the agent that are NOT in terminal stages.
+    """
+    terminal_stages = ["Closed Won", "Closed Lost", "Archived"]
+    
+    result = await db.execute(
+        select(func.count(Lead.id)).where(
+            Lead.assigned_agent_id == agent_id,
+            Lead.status == LeadStatus.ACTIVE,
+            Lead.pipeline_stage.notin_(terminal_stages)
+        )
+    )
+    return result.scalar() or 0
 
 
 # ─── Main Assignment ──────────────────────────────────────────────────────────
@@ -188,8 +206,23 @@ async def assign_lead_weighted_rr(
         logger.warning(f"No eligible agents for lead {lead_id} — left in READY queue")
         return None
 
-    # 4. Pick top agent
-    chosen = agents[0]
+    # 4. Pick top agent by verifying dynamic capacity
+    chosen = None
+    for agent in agents:
+        current_load = await get_agent_active_lead_count(agent.id, db)
+        
+        if current_load >= agent.max_active_leads_cap:
+            logger.info(
+                f"⏭️  Skipping agent {agent.email} (Load: {current_load}/{agent.max_active_leads_cap}) — Cap Reached."
+            )
+            continue
+            
+        chosen = agent
+        break
+        
+    if not chosen:
+        logger.warning(f"All eligible agents are at capacity. Lead {lead_id} left in READY queue.")
+        return None
 
     # 5. Update lead
     now = datetime.now(timezone.utc)
@@ -205,7 +238,7 @@ async def assign_lead_weighted_rr(
         )
     )
 
-    # 6. Increment agent load
+    # 6. Increment agent load statically (as a fast cache, though dynamic load handles the truth)
     await db.execute(
         update(User)
         .where(User.id == chosen.id)

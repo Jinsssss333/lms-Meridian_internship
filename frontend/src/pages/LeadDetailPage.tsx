@@ -5,11 +5,16 @@ import {
   AlertTriangle, CheckCircle, Activity, MessageSquare,
   UserPlus, ChevronRight, Star
 } from 'lucide-react';
-import { useLead, useLeadActivity, useChangeStage, useLogActivity } from '../hooks/useLeads';
+import {
+  useLead, useLeadActivity, useChangeStage, useLogActivity,
+  useScoreOverride, useRollbackStage
+} from '../hooks/useLeads';
 import { Badge } from '../components/UI/Badge';
 import { formatDistanceToNow, format } from 'date-fns';
 import toast from 'react-hot-toast';
 import type { LeadActivityLog } from '../types';
+import AdvancedOperationsTab from '../components/Lead/AdvancedOperationsTab';
+import AttributionGovernanceTab from '../components/Lead/AttributionGovernanceTab';
 
 const STAGES = ['New', 'Contacted', 'Interested', 'Negotiating', 'Closed Won', 'Closed Lost'];
 
@@ -30,16 +35,28 @@ export default function LeadDetailPage() {
   const { data: activityData } = useLeadActivity(id!);
   const changeStage = useChangeStage();
   const logActivity = useLogActivity();
+  const overrideScore = useScoreOverride();
+  const rollbackStage = useRollbackStage();
 
   const [newNote, setNewNote] = useState('');
   const [logType, setLogType] = useState('call_logged');
   const [isMeaningful, setIsMeaningful] = useState(false);
+  const [activeTab, setActiveTab] = useState<'overview' | 'operations' | 'governance'>('overview');
 
   if (isLoading) return <div className="page-loading"><div className="spinner" /></div>;
   if (!lead) return <div className="page-empty">Lead not found</div>;
 
   const isOverdue = lead.paid_lead_flagged;
   const isSLABreached = lead.sla_breached;
+  
+  // Derived state from activity data
+  const isManualOverride = activityData?.some(
+    a => a.activity_type === 'SCORED' && a.activity_metadata?.override_by_role
+  );
+  
+  const hasRepeatedRollback = activityData?.some(
+    a => a.activity_type === 'NOTE_ADDED' && a.activity_metadata?.flag_type === 'repeated_rollback'
+  );
 
   async function handleStageChange(stage: string) {
     try {
@@ -66,6 +83,32 @@ export default function LeadDetailPage() {
     }
   }
 
+  async function handleOverrideScore(newScore: number, justification: string) {
+    try {
+      await overrideScore.mutateAsync({
+        leadId: lead!.id,
+        newScore,
+        reason: justification,
+      });
+      toast.success('Score overridden and logged securely');
+    } catch {
+      toast.error('Failed to override score');
+    }
+  }
+
+  async function handleStageRollback(newStage: string, justification: string) {
+    try {
+      await rollbackStage.mutateAsync({
+        leadId: lead!.id,
+        stage: newStage,
+        reason: justification,
+      });
+      toast.success(`Stage rolled back to ${newStage}`);
+    } catch {
+      toast.error('Failed to rollback stage');
+    }
+  }
+
   return (
     <div className="page-wrapper">
       {/* Back + Header */}
@@ -86,13 +129,24 @@ export default function LeadDetailPage() {
               <Badge type="status" value={lead.status} />
               <Badge type="tier" value={lead.lead_score_tier ?? 'cold'} />
               <Badge type="stage" value={lead.pipeline_stage ?? 'New'} />
+              {isManualOverride && (
+                <span style={{ fontSize: 11, fontWeight: 700, padding: '2px 6px', borderRadius: 4, background: 'var(--danger-muted)', color: 'var(--danger)' }}>
+                  Manual Override
+                </span>
+              )}
               <span className="detail-id">#{lead.id.slice(0, 8)}</span>
             </div>
           </div>
         </div>
       </div>
 
-      {/* SLA Alert Banner */}
+      {/* SLA & Rollback Alert Banners */}
+      {hasRepeatedRollback && (
+        <div className="alert-banner alert-banner--danger" style={{ marginBottom: 16 }}>
+          <AlertTriangle size={16} />
+          Sales Head Review Required: Lead has been forcefully rolled back multiple times.
+        </div>
+      )}
       {(isOverdue || isSLABreached) && (
         <div className={`alert-banner ${isOverdue ? 'alert-banner--danger' : 'alert-banner--warning'}`}>
           <AlertTriangle size={16} />
@@ -102,8 +156,50 @@ export default function LeadDetailPage() {
         </div>
       )}
 
-      {/* Two-column layout */}
-      <div className="detail-grid">
+      {/* Tabs Navigation */}
+      <div style={{ display: 'flex', gap: 24, borderBottom: '1px solid var(--border)', marginBottom: 24 }}>
+        {[
+          { id: 'overview', label: 'Overview' },
+          { id: 'operations', label: 'Operations & Scoring' },
+          { id: 'governance', label: 'Attribution & Governance' }
+        ].map(tab => (
+          <button
+            key={tab.id}
+            onClick={() => setActiveTab(tab.id as any)}
+            style={{
+              padding: '12px 4px',
+              fontSize: 14,
+              fontWeight: 600,
+              color: activeTab === tab.id ? 'var(--accent-primary)' : 'var(--text-secondary)',
+              borderBottom: `2px solid ${activeTab === tab.id ? 'var(--accent-primary)' : 'transparent'}`,
+              background: 'transparent',
+              borderTop: 'none', borderLeft: 'none', borderRight: 'none',
+              cursor: 'pointer',
+              marginBottom: -1,
+              transition: 'all 0.2s',
+            }}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
+      {/* Tab Content */}
+      {activeTab === 'operations' && (
+        <AdvancedOperationsTab 
+          lead={lead} 
+          isSLABreached={isSLABreached} 
+          onOverrideScore={handleOverrideScore}
+          onStageRollback={handleStageRollback}
+        />
+      )}
+
+      {activeTab === 'governance' && (
+        <AttributionGovernanceTab lead={lead} />
+      )}
+
+      {activeTab === 'overview' && (
+        <div className="detail-grid">
         {/* LEFT: Info cards */}
         <div className="detail-left">
           {/* Contact Info */}
@@ -303,6 +399,7 @@ export default function LeadDetailPage() {
           </div>
         </div>
       </div>
+      )}
     </div>
   );
 }

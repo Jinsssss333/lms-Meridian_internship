@@ -42,7 +42,7 @@ export default function UsersPage() {
   });
 
   const deactivateMutation = useMutation({
-    mutationFn: (id: string) => apiClient.post(`/users/${id}/deactivate`),
+    mutationFn: (id: string) => apiClient.delete(`/users/${id}`),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['users'] }); toast.success('User deactivated'); },
     onError: (e: any) => toast.error(getErrorMsg(e, 'Cannot deactivate — reassign leads first')),
   });
@@ -81,6 +81,7 @@ export default function UsersPage() {
       key: 'leads',
       header: 'Active Leads',
       render: (u: User) => (
+        u.role === 'Admin' ? <span style={{ color: 'var(--text-muted)' }}>—</span> :
         <div className="capacity-bar">
           <div className="capacity-fill"
             style={{ width: `${Math.min(100, (u.current_active_leads / u.max_active_leads_cap) * 100)}%` }} />
@@ -92,6 +93,7 @@ export default function UsersPage() {
       key: 'routing',
       header: 'Routing',
       render: (u: User) => (
+        u.role === 'Admin' ? <span style={{ color: 'var(--text-muted)' }}>—</span> :
         <button
           className={`toggle-btn ${u.is_eligible_for_routing ? 'toggle-btn--on' : 'toggle-btn--off'}`}
           onClick={(e) => { e.stopPropagation(); toggleRoutingMutation.mutate({ id: u.id, eligible: !u.is_eligible_for_routing }); }}
@@ -189,7 +191,17 @@ export default function UsersPage() {
                 </div>
                 <div className="form-group">
                   <label>Max Active Leads Cap</label>
-                  <input className="form-input" type="number" min={1} max={500} value={form.max_active_leads_cap} onChange={e => setForm(f => ({ ...f, max_active_leads_cap: +e.target.value }))} />
+                  <input 
+                    className="form-input" 
+                    type="number" 
+                    min={1} 
+                    max={500} 
+                    value={form.max_active_leads_cap || ''} 
+                    onChange={e => {
+                      const val = parseInt(e.target.value, 10);
+                      setForm(f => ({ ...f, max_active_leads_cap: isNaN(val) ? 1 : Math.max(1, Math.min(500, val)) }));
+                    }} 
+                  />
                 </div>
               </div>
             </div>

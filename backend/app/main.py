@@ -18,7 +18,8 @@ from app.config import settings
 from app.database import check_db_connection
 
 # Import all routers
-from app.routers import auth, users, teams, leads, reports, webhooks, imports, pipeline_review
+from app.routers import auth, users, teams, leads, master, contacts # , reports, webhooks, imports, pipeline_review
+# from app.routers import tasks, templates #, permissions, messages
 
 
 # ─── Lifespan ─────────────────────────────────────────────────────────────────────
@@ -71,10 +72,16 @@ app.include_router(auth.router,            prefix=f"{API_PREFIX}/auth",         
 app.include_router(users.router,           prefix=f"{API_PREFIX}/users",           tags=["Users"])
 app.include_router(teams.router,           prefix=f"{API_PREFIX}/teams",           tags=["Teams"])
 app.include_router(leads.router,           prefix=f"{API_PREFIX}/leads",           tags=["Leads"])
-app.include_router(reports.router,         prefix=f"{API_PREFIX}/reports",         tags=["Reports"])
-app.include_router(webhooks.router,        prefix=f"{API_PREFIX}/webhooks",        tags=["Webhooks"])
-app.include_router(imports.router,         prefix=f"{API_PREFIX}/imports",         tags=["Bulk Import"])
-app.include_router(pipeline_review.router, prefix=f"{API_PREFIX}/pipeline",       tags=["Pipeline Review"])
+# app.include_router(reports.router,         prefix=f"{API_PREFIX}/reports",         tags=["Reports"])
+# app.include_router(webhooks.router,        prefix=f"{API_PREFIX}/webhooks",        tags=["Webhooks"])
+# app.include_router(imports.router,         prefix=f"{API_PREFIX}/imports",         tags=["Bulk Import"])
+# app.include_router(pipeline_review.router, prefix=f"{API_PREFIX}/pipeline",       tags=["Pipeline Review"])
+app.include_router(master.router,      prefix=f"{API_PREFIX}/master",      tags=["Master Data"])
+app.include_router(contacts.router,    prefix=f"{API_PREFIX}/contacts",    tags=["Contacts"])
+# app.include_router(tasks.router,       prefix=f"{API_PREFIX}/tasks",       tags=["Tasks"])
+# app.include_router(templates.router,   prefix=f"{API_PREFIX}/templates",   tags=["Templates"])
+# app.include_router(permissions.router, prefix=f"{API_PREFIX}/permissions", tags=["Permissions"])
+# app.include_router(messages.router,    prefix=f"{API_PREFIX}/messages",    tags=["Messages"])
 
 
 # ─── Health Check ─────────────────────────────────────────────────────────────────

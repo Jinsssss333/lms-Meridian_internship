@@ -21,10 +21,10 @@ from app.database import Base
 
 # Import ALL models so Alembic's autogenerate can detect them
 from app.models import (
-    Team, User, Lead, Blacklist, LeadActivityLog, PipelineEvent,
-    EnrichmentQueue, FuzzyMatchReview, CommissionSplit, SLARule,
-    GracePeriodLog, AssignmentEvent, WebhookEndpoint, WebhookDeliveryLog,
-    ImportBatch,
+    Team, User, Lead, LeadIdentity, LeadTouchpoint, LeadAssignment,
+    LeadStageHistory, LeadLock, LeadMergeLog, Activity, ScheduledTask,
+    RolePermission, AgentKPIDaily, AgentKPIWeekly, ComplianceEvent,
+    OutboxMessage
 )
 
 # ─── Alembic Config ───────────────────────────────────────────────────────────────

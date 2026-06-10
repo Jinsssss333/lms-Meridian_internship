@@ -52,3 +52,6 @@ httpx==0.28.1
 
 # Logging
 loguru==0.7.3
+
+# Phone number checking
+phonenumbers>=8.13.0

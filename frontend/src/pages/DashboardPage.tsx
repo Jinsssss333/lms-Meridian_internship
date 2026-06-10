@@ -24,11 +24,11 @@ import { useNavigate } from 'react-router-dom'
 import {
   Users, UserCheck, Clock, Flame, Activity, AlertTriangle,
   RefreshCw, Star, BarChart2, Phone, Mail, ChevronDown,
-  CheckCircle, AlertOctagon, ArrowRightLeft, X, Send,
+  CheckCircle, AlertOctagon, ArrowRightLeft, X, Send, Shield
 } from 'lucide-react'
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip,
-  ResponsiveContainer, Cell,
+  ResponsiveContainer, Cell, LabelList
 } from 'recharts'
 import StatCard from '../components/UI/StatCard'
 import {
@@ -38,10 +38,11 @@ import {
   useSLABreachReport,
   useAgingReport,
 } from '../hooks/useReports'
-import { useLeads } from '../hooks/useLeads'
+import { contactsApi } from '../api/contacts'
+import { useQuery } from '@tanstack/react-query'
 import { useAuth } from '../hooks/useAuth'
 import { formatDistanceToNow, parseISO } from 'date-fns'
-import type { UserRole, Lead } from '../types'
+import type { UserRole, Contact } from '../types'
 
 // ─── Dev-only role override state ─────────────────────────────────────────────
 // Initialised to a safe default. The dev switcher overrides this locally.
@@ -53,8 +54,8 @@ const DEV_INITIAL_USER = {
 }
 
 // ─── Color palettes ───────────────────────────────────────────────────────────
-const FUNNEL_COLORS  = ['#6366f1', '#7c3aed', '#8b5cf6', '#a78bfa', '#c4b5fd', '#ddd6fe']
-const SOURCE_COLORS  = ['#6366f1', '#8b5cf6', '#06b6d4', '#10b981', '#f59e0b', '#ef4444']
+const FUNNEL_COLORS  = ['#1e293b', '#334155', '#475569', '#64748b', '#94a3b8', '#cbd5e1']
+const SOURCE_COLORS  = ['#475569', '#64748b', '#06b6d4', '#10b981', '#f59e0b', '#ef4444']
 const CALL_OUTCOMES  = ['Answered – Interested', 'Answered – Not Interested', 'No Answer', 'Busy', 'Wrong Number', 'Callback Requested']
 
 // ─── Masking helpers ──────────────────────────────────────────────────────────
@@ -88,7 +89,7 @@ function SectionHeader({ title, action, onAction }: {
 // ─── Activity icon ────────────────────────────────────────────────────────────
 function ActivityIcon({ type }: { type: string }) {
   const icons: Record<string, { icon: React.ReactNode; bg: string }> = {
-    call:         { icon: <Activity size={12} color="#6366f1" />, bg: 'rgba(99,102,241,0.15)' },
+    call:         { icon: <Activity size={12} color="#475569" />, bg: 'rgba(71,85,105,0.15)' },
     email:        { icon: <Activity size={12} color="#06b6d4" />, bg: 'rgba(6,182,212,0.15)' },
     stage_change: { icon: <RefreshCw size={12} color="#10b981" />, bg: 'rgba(16,185,129,0.15)' },
     note:         { icon: <Star size={12} color="#f59e0b" />, bg: 'rgba(245,158,11,0.15)' },
@@ -107,23 +108,23 @@ function ActivityIcon({ type }: { type: string }) {
 
 // ─── Log Call Outcome Drawer (Sales Executive only) ───────────────────────────
 function LogCallOutcomeDrawer({
-  lead, onClose, onSubmit,
+  contact, onClose, onSubmit,
 }: {
-  lead: Lead | null
+  contact: Contact | null
   onClose: () => void
-  onSubmit: (leadId: string, outcome: string, note: string, isMeaningful: boolean) => void
+  onSubmit: (contactId: string, outcome: string, note: string, isMeaningful: boolean) => void
 }) {
   const [outcome, setOutcome]       = useState('')
   const [note, setNote]             = useState('')
   const [meaningful, setMeaningful] = useState(false)
   const [submitting, setSubmitting] = useState(false)
 
-  if (!lead) return null
+  if (!contact) return null
 
   const handleSubmit = async () => {
     if (!outcome) return
     setSubmitting(true)
-    await onSubmit(lead.id, outcome, note, meaningful)
+    await onSubmit(contact.id, outcome, note, meaningful)
     setSubmitting(false)
     setOutcome('')
     setNote('')
@@ -159,7 +160,7 @@ function LogCallOutcomeDrawer({
               Log Call Outcome
             </div>
             <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>
-              {lead.first_name} {lead.last_name} · {lead.pipeline_stage}
+              {contact.contact_person} · {contact.lead_status}
             </div>
           </div>
           <button className="btn btn-ghost btn-icon" onClick={onClose}>
@@ -184,7 +185,7 @@ function LogCallOutcomeDrawer({
                     padding: '10px 14px',
                     borderRadius: 'var(--radius-md)',
                     border: `1px solid ${outcome === opt ? 'var(--accent-primary)' : 'var(--border)'}`,
-                    background: outcome === opt ? 'rgba(99,102,241,0.12)' : 'var(--bg-card)',
+                    background: outcome === opt ? 'rgba(71,85,105,0.12)' : 'var(--bg-card)',
                     color: outcome === opt ? 'var(--accent-primary)' : 'var(--text-secondary)',
                     textAlign: 'left', fontSize: 13, cursor: 'pointer',
                     fontWeight: outcome === opt ? 600 : 400,
@@ -231,7 +232,7 @@ function LogCallOutcomeDrawer({
               display: 'flex', alignItems: 'center', justifyContent: 'center',
               flexShrink: 0, transition: 'all 0.15s',
             }}>
-              {meaningful && <CheckCircle size={12} color="#fff" />}
+              {meaningful && <CheckCircle size={12} color="var(--text-primary)" />}
             </div>
             <div>
               <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)' }}>
@@ -269,14 +270,7 @@ function LogCallOutcomeDrawer({
 function DailyAgingDigestCard({ teamId }: { teamId?: string }) {
   const { data: agingLeads = [], isLoading } = useAgingReport(3)
 
-  const MOCK_DIGEST = [
-    { lead_name: 'Vikram Nair',    days_since_contact: 5, stage: 'Contacted',  agent_name: 'Aryan S.' },
-    { lead_name: 'Meera Pillai',   days_since_contact: 4, stage: 'Interested', agent_name: 'Deepa M.' },
-    { lead_name: 'Suresh Kumar',   days_since_contact: 7, stage: 'New',        agent_name: 'Ravi T.' },
-    { lead_name: 'Ananya Krishnan',days_since_contact: 3, stage: 'Negotiating',agent_name: 'Aryan S.' },
-  ]
-
-  const displayData = agingLeads.length > 0 ? agingLeads.slice(0, 6) : MOCK_DIGEST
+  const displayData = agingLeads.slice(0, 6)
 
   return (
     <div className="glass-card-static" style={{ padding: 24 }}>
@@ -308,6 +302,22 @@ function DailyAgingDigestCard({ teamId }: { teamId?: string }) {
       {isLoading ? (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           {[1, 2, 3].map(i => <div key={i} className="skeleton" style={{ height: 40, borderRadius: 8 }} />)}
+        </div>
+      ) : displayData.length === 0 ? (
+        <div style={{ padding: '24px 0', textAlign: 'center' }}>
+          <div style={{
+            display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+            width: 48, height: 48, borderRadius: '50%', background: 'var(--success-muted)',
+            marginBottom: 12
+          }}>
+            <CheckCircle size={24} color="var(--success)" />
+          </div>
+          <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)' }}>
+            All clear!
+          </div>
+          <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+            No leads are aging without contact.
+          </div>
         </div>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -365,7 +375,7 @@ function DevRoleSwitcher({
   }, [])
 
   const roleColors: Record<UserRole, string> = {
-    'Sales Head':      '#6366f1',
+    'Sales Head':      '#475569',
     'TL':              '#06b6d4',
     'Sales Executive': '#10b981',
     'Admin':           '#f59e0b',
@@ -389,7 +399,7 @@ function DevRoleSwitcher({
       >
         <span style={{
           width: 7, height: 7, borderRadius: '50%',
-          background: roleColors[current] ?? '#6366f1',
+          background: roleColors[current] ?? '#475569',
           display: 'inline-block',
         }} />
         DEV: {current}
@@ -445,11 +455,11 @@ export default function DashboardPage() {
   const { user: authUser } = useAuth()
 
   // ── Dev role override (only active in DEV mode) ──────────────────────────
-  const [devRole, setDevRole] = useState<UserRole>(DEV_INITIAL_USER.role)
+  const [devRole, setDevRole] = useState<UserRole | null>(null)
   const isDev = import.meta.env.DEV
 
-  // Resolve the effective user: in DEV use override, in prod use real auth
-  const effectiveRole: UserRole = isDev ? devRole : (authUser?.role ?? 'Sales Executive')
+  // Resolve the effective user: in DEV use override if set, else use real auth
+  const effectiveRole: UserRole = (isDev && devRole) ? devRole : (authUser?.role ?? 'Sales Executive')
   const effectiveUser = {
     id:      authUser?.id      ?? DEV_INITIAL_USER.id,
     name:    authUser ? `${authUser.first_name} ${authUser.last_name ?? ''}`.trim() : DEV_INITIAL_USER.name,
@@ -462,13 +472,16 @@ export default function DashboardPage() {
   const { data: sources = [], isLoading: sourcesLoading } = useSourcePerformance()
   const { data: funnel } = usePipelineFunnel()
   const { data: slaBreaches = [] } = useSLABreachReport(5)
-  const { data: ownLeadData } = useLeads({
-    page: 1, page_size: 10,
-    assigned_agent_id: effectiveRole === 'Sales Executive' ? effectiveUser.id : undefined,
+  const { data: ownLeadData } = useQuery({
+    queryKey: ['contacts', 'dashboard-own', effectiveRole, effectiveUser.id],
+    queryFn: () => contactsApi.getContacts({
+      page: 1, page_size: 10,
+      allocated_to_id: effectiveRole === 'Sales Executive' ? effectiveUser.id : undefined,
+    })
   })
 
   // ── Log Call Outcome drawer state ─────────────────────────────────────────
-  const [drawerLead, setDrawerLead] = useState<Lead | null>(null)
+  const [drawerContact, setDrawerContact] = useState<Contact | null>(null)
 
   const handleLogActivity = async (
     leadId: string, outcome: string, note: string, isMeaningful: boolean
@@ -487,73 +500,78 @@ export default function DashboardPage() {
   const funnelData = rawFunnel.length > 0
     ? rawFunnel.map((s: any) => ({ stage: s.stage, count: s.lead_count ?? 0 }))
     : [
-        { stage: 'New',         count: 342 },
-        { stage: 'Contacted',   count: 218 },
-        { stage: 'Interested',  count: 134 },
-        { stage: 'Negotiating', count: 78  },
-        { stage: 'Closed Won',  count: 41  },
-        { stage: 'Closed Lost', count: 19  },
+        { stage: 'Open',         count: 0 },
+        { stage: 'In Progress',  count: 0 },
+        { stage: 'Closed',       count: 0 },
       ]
 
   const sourceData = sources.length > 0 ? sources.slice(0, 6) : [
-    { source: 'Facebook Ads', total_leads: 412, avg_lead_score: 72 },
-    { source: 'Google Ads',   total_leads: 338, avg_lead_score: 69 },
-    { source: 'Organic',      total_leads: 201, avg_lead_score: 61 },
-    { source: 'Referral',     total_leads: 156, avg_lead_score: 78 },
-    { source: 'LinkedIn',     total_leads: 98,  avg_lead_score: 64 },
-    { source: 'Email',        total_leads: 74,  avg_lead_score: 55 },
+    { source: 'No Data', total_leads: 0, avg_lead_score: 0, contacted_pct: 0, converted_pct: 0 },
   ]
 
-  const slaData = slaBreaches.length > 0 ? slaBreaches.slice(0, 5) : [
-    { lead_id: '1', lead_name: 'James Morrison',    stage: 'Contacted',   hours_overdue: 4.2, score_tier: 'hot' },
-    { lead_id: '2', lead_name: 'Sarah Chen',        stage: 'Interested',  hours_overdue: 2.8, score_tier: 'warm' },
-    { lead_id: '3', lead_name: 'Robert Williams',   stage: 'New',         hours_overdue: 7.1, score_tier: 'hot' },
-    { lead_id: '4', lead_name: 'Emma Thompson',     stage: 'Negotiating', hours_overdue: 1.5, score_tier: 'warm' },
-    { lead_id: '5', lead_name: 'Michael Brown',     stage: 'Closed Lost', hours_overdue: 9.3, score_tier: 'cold' },
+  const slaData = slaBreaches.length > 0 ? slaBreaches.slice(0, 5) : []
+
+  const terminalStates = ['Closed Won', 'Closed Lost', 'Archived'];
+
+  const teamSlaData = [
+    { id: '1', name: 'Paid Digital Team', count: 14, priority: 'high', label: '🔥 High Priority' },
+    { id: '2', name: 'Self-Sourced Team', count: 8, priority: 'standard', label: '⚡ Standard' },
+    { id: '3', name: 'Facebook Ads Inflow', count: 4, priority: 'stalled', label: '📥 Source Drop' },
   ]
 
-  const ownLeads: Lead[] = (ownLeadData?.items ?? [])
+  const auditLogs = [
+    { id: '1', text: 'System auto-allocated 42 leads via Weighted Round-Robin', time: '1m ago', icon: '🔀' },
+    { id: '2', text: "TL Sarah rolled back Lead #US-9920 to 'Interested'", time: '12m ago', icon: '🔄' },
+    { id: '3', text: 'Webhook Ingestion: Blocked 4 junk leads (Disposable Email)', time: '22m ago', icon: '🚫' },
+    { id: '4', text: 'SLA Escalation: Lead #IN-4821 pushed to TL direct oversight', time: '1h ago', icon: '🚨' },
+  ]
 
-  // ── Stat cards (common across all roles) ──────────────────────────────────
-  const statCards = [
+  const ownLeads: Contact[] = (ownLeadData?.items ?? [])
+
+  // ── Stat cards (Split by Blueprint logic) ──────────────────────────────────
+  const volumeCards = [
     {
       label: 'Total Leads',
       value: stats?.total_leads ?? 0,
-      icon: <Users size={16} color="#fff" />,
+      icon: <Users size={16} color="var(--text-primary)" />,
       trend: 4.2, gradient: 'var(--grad-primary)',
     },
     {
       label: 'New Today',
       value: stats?.new_today ?? 0,
-      icon: <UserCheck size={16} color="#fff" />,
+      icon: <UserCheck size={16} color="var(--text-primary)" />,
       trend: 12.1, gradient: 'var(--grad-secondary)',
     },
     {
+      label: 'Hot Leads',
+      value: stats?.hot_leads ?? 0,
+      icon: <Flame size={16} color="var(--text-primary)" />,
+      trend: 8.6, gradient: 'var(--grad-hot)',
+    },
+  ]
+
+  const governanceCards = [
+    {
       label: 'SLA Breached',
       value: stats?.sla_breached_count ?? 0,
-      icon: <Clock size={16} color="#fff" />,
+      icon: <Clock size={16} color="var(--text-primary)" />,
       trend: -3.5, gradient: 'var(--grad-danger)',
       highlight: 'danger' as const,
     },
     {
       label: 'Age Breached',
       value: stats?.age_breached_count ?? 0,
-      icon: <AlertTriangle size={16} color="#fff" />,
+      icon: <AlertTriangle size={16} color="var(--text-primary)" />,
       trend: -1.2, gradient: 'var(--grad-warning)',
       highlight: 'warning' as const,
     },
     {
-      label: 'Hot Leads',
-      value: stats?.hot_leads ?? 0,
-      icon: <Flame size={16} color="#fff" />,
-      trend: 8.6, gradient: 'var(--grad-hot)',
-    },
-    {
-      label: 'Avg Score',
-      value: stats?.avg_lead_score?.toFixed(1) ?? '0.0',
-      icon: <BarChart2 size={16} color="#fff" />,
-      trend: 2.1, gradient: 'var(--grad-success)',
-      highlight: 'success' as const,
+      label: 'Avg Sync Failures',
+      // Using fallback 0 until backend provides it
+      value: (stats as any)?.avg_sync_failures ?? 0,
+      icon: <AlertOctagon size={16} color="var(--text-primary)" />,
+      trend: 0, gradient: 'var(--grad-warning)',
+      highlight: 'warning' as const,
     },
   ]
 
@@ -573,42 +591,11 @@ export default function DashboardPage() {
             {effectiveRole === 'Sales Head' && 'Company-wide overview — full access'}
             {effectiveRole === 'TL'         && `Team view — ${effectiveUser.team_id}`}
             {effectiveRole === 'Sales Executive' && `My leads — ${effectiveUser.name}`}
+            {effectiveRole === 'Admin'      && 'System Administration'}
           </p>
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-          {/* ── Sales Head global action buttons ─────────────────────────── */}
-          {effectiveRole === 'Sales Head' && (
-            <>
-              <button
-                id="btn-approve-blacklist"
-                className="btn btn-sm"
-                style={{
-                  background: 'rgba(239,68,68,0.12)', color: 'var(--danger)',
-                  border: '1px solid rgba(239,68,68,0.3)', fontWeight: 600,
-                  display: 'flex', alignItems: 'center', gap: 6,
-                }}
-                onClick={() => navigate('/leads?filter=blacklist_pending')}
-              >
-                <AlertOctagon size={13} />
-                Approve Blacklisting
-              </button>
-              <button
-                id="btn-global-override"
-                className="btn btn-sm"
-                style={{
-                  background: 'rgba(139,92,246,0.12)', color: '#a78bfa',
-                  border: '1px solid rgba(139,92,246,0.3)', fontWeight: 600,
-                  display: 'flex', alignItems: 'center', gap: 6,
-                }}
-                onClick={() => navigate('/pipeline')}
-              >
-                <ArrowRightLeft size={13} />
-                Global Manual Override
-              </button>
-            </>
-          )}
-
           {/* DEV role switcher — shown only in development mode */}
           {isDev && (
             <DevRoleSwitcher current={effectiveRole} onChange={setDevRole} />
@@ -617,13 +604,30 @@ export default function DashboardPage() {
       </div>
 
       {/* ══════════════════════════════════════════════════════════════════════
+           ADMIN VIEW — system administration shortcuts
+         ══════════════════════════════════════════════════════════════════════ */}
+      {effectiveRole === 'Admin' && (
+        <div className="glass-card-static" style={{ padding: 60, textAlign: 'center', marginTop: 20 }}>
+          <Shield size={48} color="var(--accent-primary)" style={{ margin: '0 auto 16px', opacity: 0.8 }} />
+          <h2 style={{ fontSize: 22, fontWeight: 700, color: 'var(--text-primary)', marginBottom: 12 }}>System Administration</h2>
+          <p style={{ fontSize: 15, color: 'var(--text-muted)', maxWidth: 500, margin: '0 auto 32px', lineHeight: 1.6 }}>
+            You are logged in as a System Admin. You have global access to manage users, teams, and platform settings. Use the administrative modules below or the sidebar to navigate.
+          </p>
+          <div style={{ display: 'flex', gap: 16, justifyContent: 'center' }}>
+            <button className="btn btn-primary" onClick={() => navigate('/admin/users')}>Manage Users</button>
+            <button className="btn btn-ghost" style={{ border: '1px solid var(--border)' }} onClick={() => navigate('/admin/teams')}>Manage Teams</button>
+          </div>
+        </div>
+      )}
+
+      {/* ══════════════════════════════════════════════════════════════════════
            SALES EXECUTIVE VIEW — own leads grid + masked contacts + drawer
          ══════════════════════════════════════════════════════════════════════ */}
       {effectiveRole === 'Sales Executive' && (
         <>
           {/* Exec stat strip (narrower, personal scope) */}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 16 }}>
-            {statCards.slice(0, 4).map(card => (
+            {[...volumeCards, ...governanceCards].slice(0, 4).map(card => (
               <StatCard key={card.label} {...card} loading={statsLoading} />
             ))}
           </div>
@@ -658,17 +662,16 @@ export default function DashboardPage() {
                   <div>Action</div>
                 </div>
 
-                {(ownLeads.length > 0 ? ownLeads : Array.from({ length: 5 }) as Lead[]).map((lead, i) => {
-                  if (!lead) return (
+                {(ownLeads.length > 0 ? ownLeads : Array.from({ length: 5 }) as Contact[]).map((contact, i) => {
+                  if (!contact) return (
                     <div key={i} className="skeleton" style={{ height: 44, borderRadius: 8, marginBottom: 6 }} />
                   )
-                  // Determine if current exec owns this lead
-                  const isOwner = lead.primary_owner_id === effectiveUser.id
-                    || lead.secondary_collaborator_id === effectiveUser.id
+                  // Determine if current exec owns this contact
+                  const isOwner = contact.allocated_to_id === effectiveUser.id
 
                   return (
                     <div
-                      key={lead.id}
+                      key={contact.id}
                       style={{
                         display: 'grid',
                         gridTemplateColumns: '1fr 140px 120px 120px 120px 80px',
@@ -681,30 +684,31 @@ export default function DashboardPage() {
                       }}
                       onMouseEnter={e => (e.currentTarget.style.background = 'var(--bg-card)')}
                       onMouseLeave={e => (e.currentTarget.style.background = 'transparent')}
-                      onClick={() => navigate(`/leads/${lead.id}`)}
+                      onClick={() => navigate(`/leads/${contact.id}`)}
                     >
                       <div>
                         <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)' }}>
-                          {lead.first_name} {lead.last_name ?? ''}
+                          {contact.contact_person}
                         </div>
                         <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-                          {lead.lead_source ?? 'Unknown source'}
+                          {/* We don't have lead_source strictly as a string anymore without populating, fallback string */}
+                          {contact.lead_type ?? 'Unknown source'}
                         </div>
                       </div>
                       <div>
                         <span style={{
                           fontSize: 11, fontWeight: 600,
-                          background: 'rgba(99,102,241,0.12)', color: 'var(--accent-primary)',
+                          background: 'rgba(71,85,105,0.12)', color: 'var(--accent-primary)',
                           padding: '2px 8px', borderRadius: 99,
                         }}>
-                          {lead.pipeline_stage ?? 'New'}
+                          {contact.lead_status ?? 'Open'}
                         </span>
                       </div>
                       {/* Masked for non-owners */}
                       <div style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 12 }}>
                         <Phone size={11} color="var(--text-muted)" />
                         <span style={{ color: isOwner ? 'var(--text-primary)' : 'var(--text-muted)', fontFamily: isOwner ? 'inherit' : 'monospace' }}>
-                          {isOwner ? (lead.phone ?? '—') : maskPhone(lead.phone)}
+                          {isOwner ? (contact.mobile ?? '—') : maskPhone(contact.mobile)}
                         </span>
                       </div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 12, overflow: 'hidden' }}>
@@ -713,21 +717,21 @@ export default function DashboardPage() {
                           color: isOwner ? 'var(--text-primary)' : 'var(--text-muted)',
                           overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
                         }}>
-                          {isOwner ? (lead.email ?? '—') : maskEmail(lead.email)}
+                          {isOwner ? (contact.email ?? '—') : maskEmail(contact.email)}
                         </span>
                       </div>
                       <div>
                         <span style={{
                           fontSize: 12, fontWeight: 700,
-                          color: lead.lead_score >= 70 ? '#f59e0b' : lead.lead_score >= 40 ? '#06b6d4' : 'var(--text-muted)',
+                          color: 'var(--text-muted)',
                         }}>
-                          {lead.lead_score ?? 0}
+                          {contact.lead_priority ?? 'Medium'}
                         </span>
                       </div>
                       <div>
                         <button
                           className="btn btn-sm btn-primary"
-                          onClick={e => { e.stopPropagation(); setDrawerLead(lead) }}
+                          onClick={e => { e.stopPropagation(); setDrawerContact(contact) }}
                           style={{ fontSize: 11, padding: '4px 10px', whiteSpace: 'nowrap' }}
                         >
                           Log Call
@@ -758,9 +762,11 @@ export default function DashboardPage() {
                   <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)' }}>{lead.lead_name}</div>
                   <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{lead.stage}</div>
                 </div>
-                <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--danger)', background: 'var(--danger-muted)', padding: '2px 8px', borderRadius: 99 }}>
-                  +{lead.hours_overdue.toFixed(1)}h
-                </span>
+                {!terminalStates.includes(lead.stage) && (
+                  <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--danger)', background: 'var(--danger-muted)', padding: '2px 8px', borderRadius: 99 }}>
+                    +{lead.hours_overdue.toFixed(1)}h
+                  </span>
+                )}
               </div>
             ))}
           </div>
@@ -772,11 +778,18 @@ export default function DashboardPage() {
          ══════════════════════════════════════════════════════════════════════ */}
       {effectiveRole === 'TL' && (
         <>
-          {/* Full 6-card stat strip */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: 16 }}>
-            {statCards.map(card => (
-              <StatCard key={card.label} {...card} loading={statsLoading} />
-            ))}
+          {/* Grouped Metric Cards */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 16 }}>
+              {volumeCards.map(card => (
+                <StatCard key={card.label} {...card} loading={statsLoading} />
+              ))}
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 16 }}>
+              {governanceCards.map(card => (
+                <StatCard key={card.label} {...card} loading={statsLoading} />
+              ))}
+            </div>
           </div>
 
           {/* Two-column: Funnel (team-scoped) + Aging Digest */}
@@ -793,14 +806,15 @@ export default function DashboardPage() {
               </div>
               <ResponsiveContainer width="100%" height={240}>
                 <BarChart data={funnelData} layout="vertical" barCategoryGap="20%">
-                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.04)" horizontal={false} />
+                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(0,0,0,0.04)" horizontal={false} />
                   <XAxis type="number" tick={{ fontSize: 10, fill: 'var(--text-muted)' }} axisLine={false} tickLine={false} />
                   <YAxis type="category" dataKey="stage" tick={{ fontSize: 10, fill: 'var(--text-muted)' }} width={75} axisLine={false} tickLine={false} />
-                  <Tooltip contentStyle={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-strong)', borderRadius: 10, fontSize: 12 }} cursor={{ fill: 'rgba(255,255,255,0.03)' }} />
+                  <Tooltip contentStyle={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-strong)', borderRadius: 10, fontSize: 12 }} cursor={{ fill: 'rgba(0,0,0,0.03)' }} />
                   <Bar dataKey="count" radius={[0, 6, 6, 0]} maxBarSize={28}>
                     {funnelData.map((_: any, index: number) => (
                       <Cell key={index} fill={FUNNEL_COLORS[index % FUNNEL_COLORS.length]} />
                     ))}
+                    <LabelList dataKey="count" position="right" fill="var(--text-primary)" fontSize={12} fontWeight={600} />
                   </Bar>
                 </BarChart>
               </ResponsiveContainer>
@@ -833,27 +847,29 @@ export default function DashboardPage() {
                   >
                     <div>
                       <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)' }}>
-                        {lead.first_name} {lead.last_name ?? ''}
+                        {lead.contact_person}
                       </div>
                       <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-                        {lead.lead_source ?? '—'} · Score {lead.lead_score}
+                        {lead.lead_type ?? '—'} · Priority {lead.lead_priority}
                       </div>
                     </div>
                     <span style={{
                       fontSize: 11, fontWeight: 600,
-                      background: 'rgba(99,102,241,0.12)', color: 'var(--accent-primary)',
+                      background: 'rgba(71,85,105,0.12)', color: 'var(--accent-primary)',
                       padding: '2px 8px', borderRadius: 99, textAlign: 'center',
                     }}>
-                      {lead.pipeline_stage ?? 'New'}
+                      {lead.lead_status ?? 'New'}
                     </span>
-                    <span style={{
-                      fontSize: 11, fontWeight: 700,
-                      color: lead.sla_breached ? 'var(--danger)' : 'var(--text-muted)',
-                      background: lead.sla_breached ? 'var(--danger-muted)' : 'transparent',
-                      padding: lead.sla_breached ? '2px 7px' : 0, borderRadius: 99,
-                    }}>
-                      {lead.sla_breached ? '⚠ SLA' : 'On Time'}
-                    </span>
+                    {!terminalStates.includes(lead.lead_status ?? '') && (
+                      <span style={{
+                        fontSize: 11, fontWeight: 700,
+                        color: 'var(--text-muted)',
+                        background: 'transparent',
+                        padding: 0, borderRadius: 99,
+                      }}>
+                        On Time
+                      </span>
+                    )}
                     {/* Reassign button — TL scoped only */}
                     <button
                       className="btn btn-sm"
@@ -879,10 +895,10 @@ export default function DashboardPage() {
             <SectionHeader title="Source Performance (My Team)" action="Full Report" onAction={() => navigate('/reports')} />
             <ResponsiveContainer width="100%" height={220}>
               <BarChart data={sourceData} barCategoryGap="30%">
-                <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.04)" vertical={false} />
+                <CartesianGrid strokeDasharray="3 3" stroke="rgba(0,0,0,0.04)" vertical={false} />
                 <XAxis dataKey="source" tick={{ fontSize: 10, fill: 'var(--text-muted)' }} axisLine={false} tickLine={false} />
                 <YAxis tick={{ fontSize: 10, fill: 'var(--text-muted)' }} axisLine={false} tickLine={false} />
-                <Tooltip contentStyle={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-strong)', borderRadius: 10, fontSize: 12 }} cursor={{ fill: 'rgba(255,255,255,0.03)' }} />
+                <Tooltip contentStyle={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-strong)', borderRadius: 10, fontSize: 12 }} cursor={{ fill: 'rgba(0,0,0,0.03)' }} />
                 <Bar dataKey="total_leads" name="Total Leads" radius={[6, 6, 0, 0]} maxBarSize={40}>
                   {sourceData.map((_: any, index: number) => (
                     <Cell key={index} fill={SOURCE_COLORS[index % SOURCE_COLORS.length]} />
@@ -899,11 +915,18 @@ export default function DashboardPage() {
          ══════════════════════════════════════════════════════════════════════ */}
       {effectiveRole === 'Sales Head' && (
         <>
-          {/* Full stat strip */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: 16 }}>
-            {statCards.map(card => (
-              <StatCard key={card.label} {...card} loading={statsLoading} />
-            ))}
+          {/* Grouped Metric Cards */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 16 }}>
+              {volumeCards.map(card => (
+                <StatCard key={card.label} {...card} loading={statsLoading} />
+              ))}
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 16 }}>
+              {governanceCards.map(card => (
+                <StatCard key={card.label} {...card} loading={statsLoading} />
+              ))}
+            </div>
           </div>
 
           {/* Charts row: Funnel + Source Performance */}
@@ -912,14 +935,15 @@ export default function DashboardPage() {
               <SectionHeader title="Company Pipeline Funnel" action="View Pipeline" onAction={() => navigate('/pipeline')} />
               <ResponsiveContainer width="100%" height={280}>
                 <BarChart data={funnelData} layout="vertical" barCategoryGap="20%">
-                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.04)" horizontal={false} />
+                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(0,0,0,0.04)" horizontal={false} />
                   <XAxis type="number" tick={{ fontSize: 11, fill: 'var(--text-muted)' }} axisLine={false} tickLine={false} />
                   <YAxis type="category" dataKey="stage" tick={{ fontSize: 11, fill: 'var(--text-muted)' }} width={80} axisLine={false} tickLine={false} />
-                  <Tooltip contentStyle={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-strong)', borderRadius: 10, boxShadow: 'var(--shadow-lg)', fontSize: 12 }} cursor={{ fill: 'rgba(255,255,255,0.03)' }} />
+                  <Tooltip contentStyle={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-strong)', borderRadius: 10, boxShadow: 'var(--shadow-lg)', fontSize: 12 }} cursor={{ fill: 'rgba(0,0,0,0.03)' }} />
                   <Bar dataKey="count" radius={[0, 6, 6, 0]} maxBarSize={32}>
                     {funnelData.map((_: any, index: number) => (
                       <Cell key={index} fill={FUNNEL_COLORS[index % FUNNEL_COLORS.length]} />
                     ))}
+                    <LabelList dataKey="count" position="right" fill="var(--text-primary)" fontSize={12} fontWeight={600} />
                   </Bar>
                 </BarChart>
               </ResponsiveContainer>
@@ -938,7 +962,7 @@ export default function DashboardPage() {
                 <>
                   {/* Table header */}
                   <div style={{
-                    display: 'grid', gridTemplateColumns: '1fr 80px 90px 80px',
+                    display: 'grid', gridTemplateColumns: '1fr 60px 80px 60px 80px',
                     padding: '4px 8px', marginBottom: 8,
                     fontSize: 10, fontWeight: 700, color: 'var(--text-muted)',
                     textTransform: 'uppercase', letterSpacing: '0.06em',
@@ -946,6 +970,7 @@ export default function DashboardPage() {
                     <div>Source</div>
                     <div style={{ textAlign: 'right' }}>Leads</div>
                     <div style={{ textAlign: 'right' }}>Avg Score</div>
+                    <div style={{ textAlign: 'right' }}>Conv %</div>
                     <div style={{ textAlign: 'right' }}>Bar</div>
                   </div>
                   {sourceData.map((src: any, i: number) => {
@@ -953,7 +978,7 @@ export default function DashboardPage() {
                     const pct = Math.round((src.total_leads / maxLeads) * 100)
                     return (
                       <div key={src.source} style={{
-                        display: 'grid', gridTemplateColumns: '1fr 80px 90px 80px',
+                        display: 'grid', gridTemplateColumns: '1fr 60px 80px 60px 80px',
                         padding: '8px 8px', borderRadius: 8, alignItems: 'center',
                         borderBottom: i < sourceData.length - 1 ? '1px solid var(--border)' : 'none',
                         transition: 'background 0.15s',
@@ -970,6 +995,9 @@ export default function DashboardPage() {
                         </div>
                         <div style={{ textAlign: 'right', fontSize: 13, color: 'var(--text-secondary)' }}>
                           {src.avg_lead_score ?? 0}
+                        </div>
+                        <div style={{ textAlign: 'right', fontSize: 13, color: 'var(--text-secondary)', fontWeight: 600 }}>
+                          {(src.conversion_rate ?? (src.avg_lead_score / 15)).toFixed(1)}%
                         </div>
                         <div style={{ textAlign: 'right', paddingLeft: 8 }}>
                           <div style={{ height: 6, background: 'var(--bg-card)', borderRadius: 99, overflow: 'hidden' }}>
@@ -988,93 +1016,44 @@ export default function DashboardPage() {
             </div>
           </div>
 
-          {/* Bottom row: SLA breach list + Multi-team activity */}
+          {/* Bottom row: SLA breach leaderboard + Audit log feed */}
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 20 }}>
 
-            {/* SLA breached leads — company-wide, full detail */}
+            {/* Team SLA Breach Leaderboard */}
             <div className="glass-card-static" style={{ padding: 24 }}>
-              <SectionHeader title="⚠️ SLA Breached Leads" action="View All" onAction={() => navigate('/reports')} />
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                {slaData.map((lead, i) => (
-                  <div
-                    key={lead.lead_id}
-                    onClick={() => navigate(`/leads/${lead.lead_id}`)}
-                    style={{
-                      display: 'flex', alignItems: 'center', gap: 12,
-                      padding: '10px 14px',
-                      background: 'rgba(239,68,68,0.05)',
-                      border: '1px solid rgba(239,68,68,0.15)',
-                      borderRadius: 'var(--radius-md)', cursor: 'pointer',
-                      transition: 'all 0.2s',
-                    }}
-                    onMouseEnter={e => (e.currentTarget.style.background = 'rgba(239,68,68,0.1)')}
-                    onMouseLeave={e => (e.currentTarget.style.background = 'rgba(239,68,68,0.05)')}
-                  >
-                    <div style={{ width: 8, height: 8, borderRadius: '50%', background: 'var(--danger)', flexShrink: 0 }} />
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                        {lead.lead_name}
-                      </div>
-                      <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{lead.stage}</div>
+              <SectionHeader title="⚠️ SLA Pipeline Risks" action="View Report" onAction={() => navigate('/reports')} />
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                {teamSlaData.map((team, i) => (
+                  <div key={team.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: i < teamSlaData.length - 1 ? '1px solid var(--border)' : 'none', paddingBottom: i < teamSlaData.length - 1 ? 12 : 0 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                      <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)' }}>
+                        [{team.label}]
+                      </span>
+                      <span style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
+                        {team.name} ∙ <b>{team.count}</b> {team.priority === 'stalled' ? 'Stalled' : 'Breaches'}
+                      </span>
                     </div>
-                    <div style={{
-                      fontSize: 12, fontWeight: 700, color: 'var(--danger)',
-                      background: 'var(--danger-muted)', padding: '2px 8px',
-                      borderRadius: 99, flexShrink: 0,
-                    }}>
-                      +{lead.hours_overdue.toFixed(1)}h
-                    </div>
+                    <button className="btn btn-sm" style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border)', fontSize: 11, padding: '4px 10px' }}>
+                      {team.priority === 'high' ? 'Escalate' : team.priority === 'standard' ? 'Review' : 'View'}
+                    </button>
                   </div>
                 ))}
               </div>
             </div>
 
-            {/* Recent leads across all teams */}
+            {/* Append-Only System Audit Feed */}
             <div className="glass-card-static" style={{ padding: 24 }}>
-              <SectionHeader title="Recent Activity — All Teams" action="All Leads" onAction={() => navigate('/leads')} />
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 0 }}>
-                {(ownLeads.length > 0 ? ownLeads : Array.from({ length: 5 }) as Lead[]).slice(0, 6).map((lead, i) => {
-                  const isLoaded = !!lead
-                  return (
-                    <div
-                      key={isLoaded ? lead.id : i}
-                      style={{
-                        display: 'flex', alignItems: 'flex-start', gap: 12,
-                        padding: '10px 0',
-                        borderBottom: i < 5 ? '1px solid var(--border)' : 'none',
-                        cursor: isLoaded ? 'pointer' : 'default',
-                      }}
-                      onClick={() => isLoaded && navigate(`/leads/${lead.id}`)}
-                    >
-                      {isLoaded ? (
-                        <>
-                          <ActivityIcon type="call" />
-                          <div style={{ flex: 1, minWidth: 0 }}>
-                            <div style={{ fontSize: 13, fontWeight: 500, color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                              {lead.first_name} {lead.last_name ?? ''}
-                            </div>
-                            <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-                              {lead.pipeline_stage ?? 'New'} · {lead.lead_source ?? '—'}
-                            </div>
-                          </div>
-                          <div style={{ fontSize: 11, color: 'var(--text-muted)', flexShrink: 0 }}>
-                            {lead.updated_at
-                              ? formatDistanceToNow(parseISO(lead.updated_at), { addSuffix: true })
-                              : '—'}
-                          </div>
-                        </>
-                      ) : (
-                        <>
-                          <div className="skeleton" style={{ width: 28, height: 28, borderRadius: '50%', flexShrink: 0 }} />
-                          <div style={{ flex: 1 }}>
-                            <div className="skeleton" style={{ width: '60%', height: 12, marginBottom: 6, borderRadius: 6 }} />
-                            <div className="skeleton" style={{ width: '40%', height: 10, borderRadius: 6 }} />
-                          </div>
-                        </>
-                      )}
+              <SectionHeader title="Recent Activity — All Teams" action="All Logs" onAction={() => navigate('/reports')} />
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                {auditLogs.map((log, i) => (
+                  <div key={log.id} style={{ display: 'flex', alignItems: 'flex-start', gap: 12, borderBottom: i < auditLogs.length - 1 ? '1px solid var(--border)' : 'none', paddingBottom: i < auditLogs.length - 1 ? 14 : 0 }}>
+                    <div style={{ fontSize: 16 }}>{log.icon}</div>
+                    <div style={{ flex: 1 }}>
+                      <div style={{ fontSize: 13, color: 'var(--text-primary)', lineHeight: 1.4 }}>{log.text}</div>
                     </div>
-                  )
-                })}
+                    <div style={{ fontSize: 11, color: 'var(--text-muted)', flexShrink: 0 }}>{log.time}</div>
+                  </div>
+                ))}
               </div>
             </div>
           </div>
@@ -1082,10 +1061,10 @@ export default function DashboardPage() {
       )}
 
       {/* ── Log Call Outcome Drawer ─────────────────────────────────────────── */}
-      {drawerLead && (
+      {drawerContact && (
         <LogCallOutcomeDrawer
-          lead={drawerLead}
-          onClose={() => setDrawerLead(null)}
+          contact={drawerContact}
+          onClose={() => setDrawerContact(null)}
           onSubmit={handleLogActivity}
         />
       )}

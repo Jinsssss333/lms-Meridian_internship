@@ -7,13 +7,23 @@ import AppLayout from './components/Layout/AppLayout';
 // Pages
 import LoginPage from './pages/LoginPage';
 import DashboardPage from './pages/DashboardPage';
-import LeadsPage from './pages/LeadsPage';
+import ContactsPage from './pages/contacts/ContactsPage';
 import LeadDetailPage from './pages/LeadDetailPage';
 import ReportsPage from './pages/ReportsPage';
 import PipelineReviewPage from './pages/PipelineReviewPage';
 import UsersPage from './pages/UsersPage';
 import TeamsPage from './pages/TeamsPage';
 import SettingsPage from './pages/SettingsPage';
+import LeadSourcesPage from './pages/master/LeadSourcesPage';
+import LeadForPage from './pages/master/LeadForPage';
+import FollowUpPage from './pages/tasks/FollowUpPage';
+import TasksPage from './pages/tasks/TasksPage';
+import TaskCategoryPage from './pages/tasks/TaskCategoryPage';
+import LabelMasterPage from './pages/tasks/LabelMasterPage';
+import EmailTemplatesPage from './pages/templates/EmailTemplatesPage';
+import WhatsAppTemplatesPage from './pages/templates/WhatsAppTemplatesPage';
+import AssignFunctionalityPage from './pages/admin/AssignFunctionalityPage';
+import AssignMenuPage from './pages/admin/AssignMenuPage';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -36,13 +46,23 @@ function AppRoutes() {
       <Route path="/" element={<ProtectedRoute><AppLayout /></ProtectedRoute>}>
         <Route index element={<Navigate to="/dashboard" replace />} />
         <Route path="dashboard" element={<DashboardPage />} />
-        <Route path="leads" element={<LeadsPage />} />
+        <Route path="leads" element={<ContactsPage />} />
         <Route path="leads/:id" element={<LeadDetailPage />} />
         <Route path="reports" element={<ReportsPage />} />
         <Route path="pipeline" element={<PipelineReviewPage />} />
         <Route path="admin/users" element={<UsersPage />} />
         <Route path="admin/teams" element={<TeamsPage />} />
         <Route path="settings" element={<SettingsPage />} />
+        <Route path="master/lead-sources" element={<LeadSourcesPage />} />
+        <Route path="master/lead-for" element={<LeadForPage />} />
+        <Route path="follow-up" element={<FollowUpPage />} />
+        <Route path="tasks" element={<TasksPage />} />
+        <Route path="tasks/categories" element={<TaskCategoryPage />} />
+        <Route path="tasks/labels" element={<LabelMasterPage />} />
+        <Route path="templates/email" element={<EmailTemplatesPage />} />
+        <Route path="templates/whatsapp" element={<WhatsAppTemplatesPage />} />
+        <Route path="admin/permissions" element={<AssignFunctionalityPage />} />
+        <Route path="admin/menu" element={<AssignMenuPage />} />
       </Route>
       <Route path="*" element={<Navigate to="/dashboard" replace />} />
     </Routes>
@@ -59,10 +79,11 @@ export default function App() {
             position="top-right"
             toastOptions={{
               style: {
-                background: '#1e1e2e',
-                color: '#e2e8f0',
-                border: '1px solid rgba(255,255,255,0.1)',
+                background: '#ffffff',
+                color: '#1D1D1F',
+                border: '1px solid rgba(226, 232, 240, 0.8)',
                 borderRadius: '10px',
+                boxShadow: '0 4px 20px rgba(0,0,0,0.01)',
               },
             }}
           />

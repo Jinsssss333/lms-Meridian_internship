@@ -18,7 +18,7 @@ from loguru import logger
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.auth import get_current_user, require_admin
+from app.auth import get_current_user, require_sales_head_plus
 from app.database import get_db
 from app.models import User, WebhookDeliveryLog, WebhookEndpoint
 from app.schemas import WebhookEndpointCreate, WebhookEndpointResponse
@@ -40,7 +40,7 @@ async def list_webhooks(
     page_size: int = Query(default=25, ge=1, le=100),
     is_active: bool | None = Query(default=None),
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(require_admin),
+    current_user: User = Depends(require_sales_head_plus),
 ) -> dict:
     """
     Returns all registered outbound webhook endpoints.
@@ -85,7 +85,7 @@ async def list_webhooks(
 async def create_webhook(
     payload: WebhookEndpointCreate,
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(require_admin),
+    current_user: User = Depends(require_sales_head_plus),
 ) -> WebhookEndpointResponse:
     """
     Register a new outbound webhook endpoint.
@@ -152,7 +152,7 @@ async def update_webhook(
     endpoint_id: UUID,
     payload: WebhookEndpointCreate,
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(require_admin),
+    current_user: User = Depends(require_sales_head_plus),
 ) -> WebhookEndpointResponse:
     """
     Update an existing webhook endpoint's configuration.
@@ -204,7 +204,7 @@ async def update_webhook(
 async def deactivate_webhook(
     endpoint_id: UUID,
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(require_admin),
+    current_user: User = Depends(require_sales_head_plus),
 ) -> dict:
     """
     Soft-deactivate a webhook endpoint (sets is_active=False).
@@ -249,7 +249,7 @@ async def get_delivery_log(
     endpoint_id: UUID | None = Query(default=None, description="Filter by endpoint"),
     success: bool | None = Query(default=None, description="Filter by success status"),
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(require_admin),
+    current_user: User = Depends(require_sales_head_plus),
 ) -> dict:
     """
     View the delivery log for all outbound webhook attempts.

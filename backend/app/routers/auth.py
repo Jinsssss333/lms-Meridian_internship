@@ -16,7 +16,7 @@ Token Management:
 """
 
 import secrets
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from typing import Optional
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
@@ -41,7 +41,7 @@ from app.auth import (
 )
 from app.config import settings
 from app.database import get_db
-from app.models import User, UserRole
+from app.models import User, UserRoleEnum
 from app.schemas import UserResponse
 
 router = APIRouter()
@@ -57,6 +57,15 @@ class LoginRequest(BaseModel):
 class OTPVerifyRequest(BaseModel):
     email: EmailStr
     otp: str
+
+
+class ForgotPasswordRequest(BaseModel):
+    email: EmailStr
+
+
+class ResetPasswordRequest(BaseModel):
+    token: str
+    new_password: str
 
 
 class RefreshRequest(BaseModel):
@@ -192,13 +201,13 @@ async def login(
             headers={"WWW-Authenticate": "Bearer"},
         )
 
-    if not user.is_active:
+    if getattr(user, 'status', 'Active') != 'Active':
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Account is deactivated. Contact your administrator.",
         )
 
-    if user.is_pending_activation:
+    if getattr(user, 'is_pending_activation', False):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Account not yet activated. Check your email for an activation link.",
@@ -272,8 +281,7 @@ async def invite_employee(
     inv_token = secrets.token_urlsafe(36)
 
     new_user = User(
-        first_name=payload.first_name,
-        last_name=payload.last_name,
+        name=f"{payload.first_name} {payload.last_name}",
         email=email,
         role=payload.role,
         team_id=payload.team_id,
@@ -282,7 +290,7 @@ async def invite_employee(
         invitation_token=inv_token,
         invitation_sent_at=datetime.now(timezone.utc),
         invited_by_id=current_user.id,
-        is_active=True,
+        status="Active",
     )
     db.add(new_user)
     await db.commit()
@@ -333,20 +341,75 @@ async def activate_account(
     )
     user: User | None = result.scalar_one_or_none()
 
-    if not user or not user.is_pending_activation:
+    if not user or not getattr(user, 'is_pending_activation', False):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Invalid or already-used activation token.",
         )
 
     user.hashed_password = get_password_hash(payload.password)
-    user.is_pending_activation = False
-    user.invitation_token = None
+    # Safely clear properties if they exist
+    if hasattr(user, 'is_pending_activation'):
+        user.is_pending_activation = False
+    if hasattr(user, 'invitation_token'):
+        user.invitation_token = None
     await db.commit()
 
     logger.info(f"✅ Account activated: {user.email} [{user.role}]")
 
     return {"detail": "Account activated successfully. You can now log in."}
+
+
+@router.post("/forgot-password", status_code=status.HTTP_200_OK)
+async def forgot_password(payload: ForgotPasswordRequest, db: AsyncSession = Depends(get_db)) -> dict:
+    # 1. Check if user exists
+    user_result = await db.execute(select(User).where(User.email == payload.email, User.status == "Active"))
+    user = user_result.scalar_one_or_none()
+    
+    # 2. Return same success message even if user doesn't exist (security best practice)
+    msg = f"If an account with {payload.email} exists, a password reset email has been sent."
+    if not user:
+        return {"detail": msg}
+        
+    # 3. Generate token
+    token = secrets.token_hex(16)
+    user.reset_token = token
+    user.reset_token_expires_at = datetime.now(timezone.utc) + timedelta(minutes=15)
+    
+    await db.commit()
+    
+    # 4. Mock sending email
+    logger.info(f"📧 [MOCK EMAIL] Password Reset Token for {user.email}: {token}")
+    
+    return {"detail": msg}
+
+
+@router.post("/reset-password", status_code=status.HTTP_200_OK)
+async def reset_password(payload: ResetPasswordRequest, db: AsyncSession = Depends(get_db)) -> dict:
+    # 1. Find user with valid token
+    user_result = await db.execute(
+        select(User).where(
+            User.reset_token == payload.token,
+            User.reset_token_expires_at > datetime.now(timezone.utc)
+        )
+    )
+    user = user_result.scalar_one_or_none()
+    
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid or expired reset token"
+        )
+        
+    # 2. Reset password
+    user.hashed_password = get_password_hash(payload.new_password)
+    user.reset_token = None
+    user.reset_token_expires_at = None
+    
+    await db.commit()
+    logger.info(f"🔒 Password reset successful for {user.email}")
+    
+    return {"detail": "Password has been successfully reset"}
 
 
 # ─── POST /refresh ────────────────────────────────────────────────────────────
@@ -373,7 +436,7 @@ async def refresh_token(
     result = await db.execute(select(User).where(User.id == user_id))
     user: User | None = result.scalar_one_or_none()
 
-    if not user or not user.is_active:
+    if not user or getattr(user, 'status', 'Active') != 'Active':
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User not found or inactive")
 
     if user.refresh_token != payload.refresh_token:

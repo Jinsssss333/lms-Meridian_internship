@@ -139,3 +139,27 @@ export function useBulkAssign() {
     onError: () => toast.error('Bulk assign failed'),
   });
 }
+
+export function useScoreOverride() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ leadId, newScore, reason }: { leadId: string; newScore: number; reason: string }) =>
+      leadsApi.scoreOverride(leadId, newScore, reason),
+    onSuccess: (_data, { leadId }) => {
+      qc.invalidateQueries({ queryKey: [LEAD_QUERY_KEY, leadId] });
+      qc.invalidateQueries({ queryKey: ['lead-activity', leadId] });
+    },
+  });
+}
+
+export function useRollbackStage() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ leadId, stage, reason }: { leadId: string; stage: string; reason: string }) =>
+      leadsApi.rollbackStage(leadId, stage, reason),
+    onSuccess: (_data, { leadId }) => {
+      qc.invalidateQueries({ queryKey: [LEAD_QUERY_KEY, leadId] });
+      qc.invalidateQueries({ queryKey: ['lead-activity', leadId] });
+    },
+  });
+}

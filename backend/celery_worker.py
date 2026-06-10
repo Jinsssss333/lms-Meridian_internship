@@ -105,6 +105,34 @@ app.conf.beat_schedule = {
         "schedule": crontab(hour=1, minute=30),  # 01:30 UTC = 07:00 IST
         "options": {"expires": 3600},
     },
+
+    # Score decay — run at midnight UTC daily
+    "run-score-decay-daily-midnight": {
+        "task": "celery_worker.run_score_decay",
+        "schedule": crontab(hour=0, minute=0),  # 00:00 UTC
+        "options": {"expires": 3600},
+    },
+
+    # Mark overdue follow-ups every 30 minutes (1800 seconds)
+    "mark-overdue-followups-every-30min": {
+        "task": "celery_worker.mark_overdue_followups",
+        "schedule": 1800,  # seconds
+        "options": {"expires": 1700},
+    },
+
+    # Fire callback reminders every 60 seconds
+    "fire-callback-reminders-every-60s": {
+        "task": "celery_worker.fire_callback_reminders",
+        "schedule": 60,  # seconds
+        "options": {"expires": 55},
+    },
+
+    # Check leave clock pause every hour
+    "check-leave-clock-pause-hourly": {
+        "task": "celery_worker.check_leave_clock_pause",
+        "schedule": crontab(minute=0),  # Every hour on the hour
+        "options": {"expires": 3300},
+    },
 }
 
 
@@ -540,8 +568,377 @@ def fire_webhook_task(self, event_type: str, lead_id: str, payload: dict):
         raise self.retry(exc=exc)
 
 
+# ─── Phone Normalization Task ───────────────────────────────────────────────────
+
+@app.task(
+    bind=True,
+    name="tasks.batch_normalize_lead_phone",
+    max_retries=3,
+    default_retry_delay=60,
+    ignore_result=False,
+)
+def batch_normalize_lead_phone_task(self):
+    """
+    Periodically processes leads that have a phone number but haven't been normalized.
+    """
+    logger.info("📞 batch_normalize_lead_phone_task: Starting batch job")
+
+    async def _run():
+        from app.models import Lead
+        from app.pipeline.phone_transformer import normalize_phone
+        from sqlalchemy import select
+
+        async with _get_async_session() as db:
+            result = await db.execute(
+                select(Lead).where(Lead.phone.isnot(None), Lead.is_valid.is_(None)).limit(500)
+            )
+            leads = result.scalars().all()
+
+            if not leads:
+                logger.info("📞 No un-normalized leads found.")
+                return
+
+            logger.info(f"📞 Normalizing phones for {len(leads)} leads...")
+
+            for lead in leads:
+                parsed = normalize_phone(lead.phone)
+                for k, v in parsed.items():
+                    if hasattr(lead, k):
+                        setattr(lead, k, v)
+            
+            await db.commit()
+            logger.info(f"✅ Successfully normalized {len(leads)} leads.")
+
+    try:
+        asyncio.run(_run())
+    except Exception as exc:
+        logger.error(f"❌ batch_normalize_lead_phone_task failed: {exc}")
+        raise self.retry(exc=exc)
+
+
 # ─── Module Guard ─────────────────────────────────────────────────────────────
 
 if __name__ == "__main__":
     # Allow running: python celery_worker.py worker
     app.start()
+
+
+# ─── Task: Score Decay ────────────────────────────────────────────────────────
+
+
+@app.task(
+    name="celery_worker.run_score_decay",
+    bind=True,
+    max_retries=2,
+    default_retry_delay=120,
+    ignore_result=True,
+)
+def run_score_decay(self):
+    """
+    Scheduled daily at midnight UTC by Celery Beat.
+    Applies a decay function to all active lead scores — leads that have had
+    no meaningful contact activity lose score over time to deprioritise cold
+    leads and surface fresh leads in the routing queue.
+
+    Decay logic:
+      - HOT leads (score >= 85): -2 points per day without contact
+      - WARM leads (40-84): -1 point per day without contact
+      - COLD leads (< 40): no further decay (already cold)
+      - Tier is updated after decay calculation
+      - Only affects leads with status='Active' and is not decayed below 0
+    """
+    logger.info("📉 run_score_decay: starting daily score decay pass")
+
+    async def _run():
+        from app.models import Lead, LeadStatus
+        from sqlalchemy import select, and_
+        from datetime import datetime, timezone, timedelta
+
+        DECAY_RATES = {
+            "hot": 2,    # -2 pts/day for hot leads with no recent contact
+            "warm": 1,   # -1 pt/day for warm leads
+            "cold": 0,   # no decay — already cold
+        }
+
+        async with _get_async_session() as db:
+            # Fetch all active leads that have a score
+            result = await db.execute(
+                select(Lead).where(
+                    Lead.status == "Active",
+                    Lead.lead_score > 0,
+                )
+            )
+            leads = result.scalars().all()
+
+            now = datetime.now(timezone.utc)
+            decayed_count = 0
+
+            for lead in leads:
+                tier = lead.lead_score_tier or "cold"
+                decay = DECAY_RATES.get(tier, 0)
+                if decay == 0:
+                    continue
+
+                # Only decay if no meaningful contact in the last 24 hours
+                if lead.age_clock:
+                    hours_since_contact = (now - lead.age_clock).total_seconds() / 3600
+                    if hours_since_contact < 24:
+                        continue  # Recent contact — skip decay
+
+                # Apply decay (floor at 0)
+                new_score = max(0, lead.lead_score - decay)
+                lead.lead_score = new_score
+
+                # Recalculate tier after decay
+                if new_score >= 85:
+                    lead.lead_score_tier = "hot"
+                elif new_score >= 40:
+                    lead.lead_score_tier = "warm"
+                else:
+                    lead.lead_score_tier = "cold"
+
+                decayed_count += 1
+
+            if decayed_count:
+                await db.commit()
+
+            logger.info(
+                f"📉 run_score_decay complete: {decayed_count}/{len(leads)} leads decayed"
+            )
+            return {"decayed": decayed_count, "total_checked": len(leads)}
+
+    try:
+        return asyncio.run(_run())
+    except Exception as exc:
+        logger.error(f"❌ run_score_decay failed: {exc}")
+        raise self.retry(exc=exc)
+
+
+# ─── Task: Mark Overdue Follow-ups ────────────────────────────────────────────
+
+
+@app.task(
+    name="celery_worker.mark_overdue_followups",
+    bind=True,
+    max_retries=2,
+    default_retry_delay=60,
+    ignore_result=True,
+)
+def mark_overdue_followups(self):
+    """
+    Scheduled every 1800 seconds (30 minutes) by Celery Beat.
+    Scans the followups table for rows where:
+      - next_followup_date < NOW
+      - is_overdue = False  (not yet flagged)
+    Sets is_overdue = True so the frontend can surface overdue follow-ups
+    in the contact list and agent dashboard.
+    """
+    logger.info("⏰ mark_overdue_followups: starting overdue scan")
+
+    async def _run():
+        from app.models import FollowUp
+        from sqlalchemy import select, update
+        from datetime import datetime, timezone
+
+        async with _get_async_session() as db:
+            now = datetime.now(timezone.utc)
+
+            # Fetch overdue follow-ups not yet flagged
+            result = await db.execute(
+                select(FollowUp).where(
+                    FollowUp.next_followup_date < now,
+                    FollowUp.next_followup_date.isnot(None),
+                    FollowUp.is_overdue == False,  # noqa: E712
+                )
+            )
+            overdue = result.scalars().all()
+
+            for followup in overdue:
+                followup.is_overdue = True
+
+            if overdue:
+                await db.commit()
+
+            logger.info(
+                f"⏰ mark_overdue_followups: {len(overdue)} follow-up(s) marked overdue"
+            )
+            return {"marked_overdue": len(overdue)}
+
+    try:
+        asyncio.run(_run())
+    except Exception as exc:
+        logger.error(f"❌ mark_overdue_followups failed: {exc}")
+        raise self.retry(exc=exc)
+
+
+# ─── Task: Fire Callback Reminders ────────────────────────────────────────────
+
+
+@app.task(
+    name="celery_worker.fire_callback_reminders",
+    bind=True,
+    max_retries=3,
+    default_retry_delay=30,
+    ignore_result=True,
+)
+def fire_callback_reminders(self):
+    """
+    Scheduled every 60 seconds by Celery Beat.
+    Scans callback_schedules for:
+      - scheduled_at within the next 5 minutes
+      - reminder_sent = False
+      - acknowledged = False
+      - is_active = True
+    Fires a notification to the agent and sets reminder_sent = True.
+    In production, plug in your real notification mechanism (push/email/SMS).
+    """
+    logger.debug("🔔 fire_callback_reminders: checking pending callbacks")
+
+    async def _run():
+        from app.models import CallbackSchedule, User
+        from sqlalchemy import select
+        from datetime import datetime, timezone, timedelta
+
+        async with _get_async_session() as db:
+            now = datetime.now(timezone.utc)
+            window_end = now + timedelta(minutes=5)
+
+            result = await db.execute(
+                select(CallbackSchedule).where(
+                    CallbackSchedule.scheduled_at >= now,
+                    CallbackSchedule.scheduled_at <= window_end,
+                    CallbackSchedule.reminder_sent == False,  # noqa: E712
+                    CallbackSchedule.acknowledged == False,   # noqa: E712
+                    CallbackSchedule.is_active == True,       # noqa: E712
+                )
+            )
+            callbacks = result.scalars().all()
+
+            fired_count = 0
+            for cb in callbacks:
+                try:
+                    # ─── Notification stub ───────────────────────────────────
+                    # In production: send push / WhatsApp / email to cb.agent_id
+                    # Example: await send_push_notification(cb.agent_id, cb.contact_id)
+                    logger.info(
+                        f"🔔 Callback reminder: contact={cb.contact_id}, "
+                        f"agent={cb.agent_id}, at={cb.scheduled_at.isoformat()}"
+                    )
+                    cb.reminder_sent = True
+                    fired_count += 1
+                except Exception as notify_exc:
+                    logger.warning(
+                        f"⚠️  Callback reminder failed for {cb.id}: {notify_exc}"
+                    )
+
+            if fired_count:
+                await db.commit()
+
+            logger.debug(
+                f"🔔 fire_callback_reminders: {fired_count} reminder(s) sent"
+            )
+            return {"reminders_sent": fired_count}
+
+    try:
+        asyncio.run(_run())
+    except Exception as exc:
+        logger.error(f"❌ fire_callback_reminders failed: {exc}")
+        raise self.retry(exc=exc)
+
+
+# ─── Task: Check Leave Clock Pause ────────────────────────────────────────────
+
+
+@app.task(
+    name="celery_worker.check_leave_clock_pause",
+    bind=True,
+    max_retries=2,
+    default_retry_delay=300,
+    ignore_result=True,
+)
+def check_leave_clock_pause(self):
+    """
+    Scheduled every hour by Celery Beat.
+    For all agents currently on approved leave (leave_start <= now <= leave_end
+    and is_approved = True), this task marks them as not eligible for routing
+    (is_eligible_for_routing = False) to prevent new leads from being assigned
+    during their leave period.
+
+    When leave ends, eligibility is restored (is_eligible_for_routing = True)
+    for agents whose leave has expired and who don't have another active leave.
+    """
+    logger.info("🏖️  check_leave_clock_pause: scanning leave calendar")
+
+    async def _run():
+        from app.models import LeaveCalendar, User
+        from sqlalchemy import select, and_
+        from datetime import datetime, timezone
+
+        async with _get_async_session() as db:
+            now = datetime.now(timezone.utc)
+
+            # ── STEP 1: Disable routing for agents on active approved leave ──
+            active_leave_result = await db.execute(
+                select(LeaveCalendar).where(
+                    LeaveCalendar.leave_start <= now,
+                    LeaveCalendar.leave_end >= now,
+                    LeaveCalendar.is_approved == True,  # noqa: E712
+                )
+            )
+            active_leaves = active_leave_result.scalars().all()
+            on_leave_agent_ids = {lv.agent_id for lv in active_leaves}
+
+            paused_count = 0
+            for agent_id in on_leave_agent_ids:
+                agent_result = await db.execute(
+                    select(User).where(
+                        User.id == agent_id,
+                        User.is_eligible_for_routing == True,  # noqa: E712
+                    )
+                )
+                agent = agent_result.scalar_one_or_none()
+                if agent:
+                    agent.is_eligible_for_routing = False
+                    paused_count += 1
+                    logger.info(
+                        f"🏖️  Agent {agent.email} routing PAUSED (on leave until "
+                        f"{max(lv.leave_end for lv in active_leaves if lv.agent_id == agent_id).date()})"
+                    )
+
+            # ── STEP 2: Re-enable routing for agents whose leave has ended ───
+            # Find agents with is_eligible_for_routing=False who are NOT
+            # on any currently active approved leave.
+            ineligible_result = await db.execute(
+                select(User).where(
+                    User.is_eligible_for_routing == False,  # noqa: E712
+                    User.is_active == True,                 # noqa: E712
+                )
+            )
+            ineligible_agents = ineligible_result.scalars().all()
+
+            restored_count = 0
+            for agent in ineligible_agents:
+                if agent.id in on_leave_agent_ids:
+                    continue  # Still on leave — keep paused
+
+                # No active approved leave — restore eligibility
+                agent.is_eligible_for_routing = True
+                restored_count += 1
+                logger.info(
+                    f"✅ Agent {agent.email} routing RESTORED (leave ended)"
+                )
+
+            if paused_count or restored_count:
+                await db.commit()
+
+            logger.info(
+                f"🏖️  check_leave_clock_pause: {paused_count} paused, "
+                f"{restored_count} restored"
+            )
+            return {"paused": paused_count, "restored": restored_count}
+
+    try:
+        asyncio.run(_run())
+    except Exception as exc:
+        logger.error(f"❌ check_leave_clock_pause failed: {exc}")
+        raise self.retry(exc=exc)

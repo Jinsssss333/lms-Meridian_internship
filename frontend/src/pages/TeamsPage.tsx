@@ -18,7 +18,7 @@ export default function TeamsPage() {
   const createMutation = useMutation({
     mutationFn: (p: typeof form) => apiClient.post('/teams', p),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['teams'] }); setShowModal(false); toast.success('Team created'); },
-    onError: () => toast.error('Failed to create team'),
+    onError: (err: any) => toast.error(err.response?.data?.detail || 'Failed to create team'),
   });
 
   if (isLoading) return <div className="page-loading"><div className="spinner" /></div>;
@@ -47,18 +47,18 @@ export default function TeamsPage() {
             </div>
             <div className="team-stats">
               <div className="team-stat">
-                <span className="team-stat__value">{team.team_size}</span>
+                <span className="team-stat__value">{team.team_size ?? team.member_count ?? 0}</span>
                 <span className="team-stat__label">Members</span>
               </div>
               <div className="team-stat">
                 <span className="team-stat__value team-stat__value--green">
-                  {team.team_conversion_rate.toFixed(1)}%
+                  {(team.team_conversion_rate || 0).toFixed(1)}%
                 </span>
                 <span className="team-stat__label">Conversion Rate</span>
               </div>
               <div className="team-stat">
                 <span className="team-stat__value">
-                  P<sub>team</sub> = {team.team_conversion_rate > 0 ? (team.team_conversion_rate / 20).toFixed(2) : '—'}
+                  P<sub>team</sub> = {(team.team_conversion_rate || 0) > 0 ? ((team.team_conversion_rate || 0) / 20).toFixed(2) : '—'}
                 </span>
                 <span className="team-stat__label">Performance Multiplier</span>
               </div>

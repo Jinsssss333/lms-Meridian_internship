@@ -169,20 +169,20 @@ export const leadsApi = {
 
   /** Get fuzzy match pairs */
   getFuzzyMatches: async (): Promise<unknown[]> => {
-    const { data } = await apiClient.get('/pipeline/fuzzy-matches')
+    const { data } = await apiClient.get('/pipeline/fuzzy-review')
     return data
   },
 
   /** Merge fuzzy match */
   mergeFuzzyMatch: async (matchId: string, keepLeadId: string): Promise<void> => {
-    await apiClient.post(`/pipeline/fuzzy-matches/${matchId}/merge`, {
+    await apiClient.post(`/pipeline/fuzzy-review/${matchId}/merge`, {
       keep_lead_id: keepLeadId,
     })
   },
 
   /** Dismiss fuzzy match */
   dismissFuzzyMatch: async (matchId: string): Promise<void> => {
-    await apiClient.post(`/pipeline/fuzzy-matches/${matchId}/dismiss`)
+    await apiClient.post(`/pipeline/fuzzy-review/${matchId}/dismiss`)
   },
 
   /** Export leads to CSV */
@@ -195,5 +195,23 @@ export const leadsApi = {
       responseType: 'blob',
     })
     return data
+  },
+
+  /** Override lead score */
+  scoreOverride: async (id: string, newScore: number, reason: string): Promise<Lead> => {
+    const { data } = await apiClient.post<any>(`/leads/${id}/score-override`, {
+      new_score: newScore,
+      reason,
+    })
+    return data.lead
+  },
+
+  /** Rollback lead stage */
+  rollbackStage: async (id: string, stage: string, reason: string): Promise<Lead> => {
+    const { data } = await apiClient.post<any>(`/leads/${id}/rollback-stage`, {
+      stage,
+      reason,
+    })
+    return data.lead
   },
 }

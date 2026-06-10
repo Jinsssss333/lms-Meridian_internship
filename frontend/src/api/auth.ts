@@ -62,4 +62,16 @@ export const authApi = {
     const { data } = await apiClient.post('/auth/activate', payload)
     return data
   },
+
+  /** Request a password reset email */
+  forgotPassword: async (email: string): Promise<{ detail: string }> => {
+    const { data } = await apiClient.post('/auth/forgot-password', { email })
+    return data
+  },
+
+  /** Reset password using the reset token */
+  resetPassword: async (token: string, new_password: string): Promise<{ detail: string }> => {
+    const { data } = await apiClient.post('/auth/reset-password', { token, new_password })
+    return data
+  },
 }
