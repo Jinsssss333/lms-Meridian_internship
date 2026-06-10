@@ -11,9 +11,19 @@ from pydantic import BaseModel, EmailStr, field_validator, model_validator, Fiel
 import re
 
 from app.models import (
-    LeadStatus, LeadType, LeadScoreTier, ContactPreference,
-    CRMSyncStatus, PipelineStatus, UserRole, ActivityType
+    StageEnum, StatusEnum, LeadTypeEnum, CRMSyncStatusEnum,
+    UserRoleEnum, ActivityTypeEnum
 )
+
+# Aliases for schemas to prevent import errors
+LeadStatus = StatusEnum
+LeadType = LeadTypeEnum
+LeadScoreTier = str
+ContactPreference = str
+CRMSyncStatus = CRMSyncStatusEnum
+PipelineStatus = StageEnum
+UserRole = UserRoleEnum
+ActivityType = ActivityTypeEnum
 
 
 # ─── Common Base ──────────────────────────────────────────────────────────────────
@@ -52,7 +62,7 @@ class UserCreate(BaseModel):
     email: EmailStr
     phone: Optional[str] = None
     password: str = Field(..., min_length=8)
-    role: UserRole = UserRole.SALES_EXECUTIVE
+    role: UserRole = UserRole.EXECUTIVE
     team_id: Optional[UUID] = None
     max_active_leads_cap: int = Field(default=50, ge=1, le=500)
 
@@ -75,10 +85,34 @@ class UserResponse(TimestampMixin):
     phone: Optional[str]
     role: UserRole
     is_active: bool
+    is_eligible_for_routing: bool
     team_id: Optional[UUID]
     max_active_leads_cap: int
     current_active_leads: int
     weighted_share: float
+
+    @model_validator(mode='before')
+    @classmethod
+    def map_from_orm(cls, data: Any) -> Any:
+        if hasattr(data, 'name'):
+            parts = (data.name or "").split(" ", 1)
+            return {
+                "id": data.id,
+                "first_name": parts[0] or "Unknown",
+                "last_name": parts[1] if len(parts) > 1 else "",
+                "email": data.email,
+                "phone": "",
+                "role": data.role,
+                "is_active": data.status == "Active" if hasattr(data, 'status') else True,
+                "is_eligible_for_routing": getattr(data, 'availability_status', 'Available') == "Available",
+                "team_id": data.team_id,
+                "max_active_leads_cap": getattr(data, 'max_active_leads', 30) or 30,
+                "current_active_leads": 0,
+                "weighted_share": getattr(data, 'performance_score', 1.0) or 1.0,
+                "created_at": getattr(data, 'created_at', None),
+                "updated_at": getattr(data, 'updated_at', None),
+            }
+        return data
 
 
 # ─── Team Schemas ─────────────────────────────────────────────────────────────────
@@ -103,6 +137,26 @@ class TeamResponse(TimestampMixin):
     tl_id: Optional[UUID]
     is_active: bool
     member_count: Optional[int] = 0
+    team_size: Optional[int] = 0
+    team_conversion_rate: Optional[float] = 0.0
+
+    @model_validator(mode='before')
+    @classmethod
+    def map_from_orm(cls, data: Any) -> Any:
+        if hasattr(data, 'name'):
+            return {
+                "id": data.id,
+                "name": data.name,
+                "description": getattr(data, 'specialization', ""),
+                "tl_id": getattr(data, 'manager_id', None),
+                "is_active": True,
+                "member_count": 0,
+                "team_size": 0,
+                "team_conversion_rate": 0.0,
+                "created_at": getattr(data, 'created_at', None),
+                "updated_at": getattr(data, 'updated_at', None),
+            }
+        return data
 
 
 # ─── Lead Schemas ─────────────────────────────────────────────────────────────────
@@ -259,6 +313,60 @@ class LeadResponse(TimestampMixin):
     extra_data: Optional[Dict[str, Any]]
     first_touch_source: Optional[str]
     last_touch_source: Optional[str]
+    deal_size: Optional[float] = 0.0
+    score_breakdown: Optional[Dict[str, float]] = None
+    grace_extension_count: int = 0
+
+    @model_validator(mode='before')
+    @classmethod
+    def map_from_orm(cls, data: Any) -> Any:
+        if hasattr(data, 'name'):
+            parts = (data.name or "").split(" ", 1)
+            return {
+                "id": data.id,
+                "first_name": parts[0] or "Unknown",
+                "last_name": parts[1] if len(parts) > 1 else "",
+                "email": "",
+                "phone": "",
+                "lead_source": getattr(data, 'reengagement_source', ""),
+                "lead_type": LeadType(data.lead_type) if hasattr(data, 'lead_type') and data.lead_type else LeadType.SELF_SOURCED,
+                "status": LeadStatus(data.status) if hasattr(data, 'status') and data.status else LeadStatus.ACTIVE,
+                "pipeline_status": PipelineStatus.RAW,
+                "stage": getattr(data, 'current_stage', "New"),
+                "lead_score": getattr(data, 'lead_score', 0),
+                "lead_score_tier": None,
+                "contact_preference": None,
+                "preferred_contact_window": None,
+                "consent_timestamp": getattr(data, 'consent_timestamp', None),
+                "consent_channel": getattr(data, 'consent_channel', None),
+                "crm_sync_status": CRMSyncStatus.PENDING,
+                "assigned_agent_id": getattr(data, 'primary_owner_id', None),
+                "primary_owner_id": getattr(data, 'primary_owner_id', None),
+                "secondary_collaborator_id": None,
+                "assigned_tl_id": getattr(data, 'primary_team_id', None),
+                "age_clock": None,
+                "sla_deadline": getattr(data, 'contact_lock_expires_at', None),
+                "sla_breached": False,
+                "age_breached": False,
+                "paid_lead_flagged": False,
+                "contact_lock_status": getattr(data, 'contact_lock_status', "Unlocked") == "Locked",
+                "contact_lock_expires_at": getattr(data, 'contact_lock_expires_at', None),
+                "opted_out": False,
+                "dnd_registered": False,
+                "utm_source": None,
+                "utm_medium": None,
+                "utm_campaign": None,
+                "tags": [],
+                "extra_data": {},
+                "first_touch_source": None,
+                "last_touch_source": None,
+                "deal_size": 0.0,
+                "score_breakdown": {},
+                "grace_extension_count": getattr(data, 'reengagement_count', 0),
+                "created_at": getattr(data, 'created_at', None),
+                "updated_at": getattr(data, 'updated_at', None),
+            }
+        return data
 
 
 class LeadListResponse(BaseModel):

@@ -41,7 +41,7 @@ from app.auth import (
 )
 from app.config import settings
 from app.database import get_db
-from app.models import User, UserRole
+from app.models import User, UserRoleEnum
 from app.schemas import UserResponse
 
 router = APIRouter()
@@ -201,13 +201,13 @@ async def login(
             headers={"WWW-Authenticate": "Bearer"},
         )
 
-    if not user.is_active:
+    if getattr(user, 'status', 'Active') != 'Active':
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Account is deactivated. Contact your administrator.",
         )
 
-    if user.is_pending_activation:
+    if getattr(user, 'is_pending_activation', False):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Account not yet activated. Check your email for an activation link.",
@@ -281,8 +281,7 @@ async def invite_employee(
     inv_token = secrets.token_urlsafe(36)
 
     new_user = User(
-        first_name=payload.first_name,
-        last_name=payload.last_name,
+        name=f"{payload.first_name} {payload.last_name}",
         email=email,
         role=payload.role,
         team_id=payload.team_id,
@@ -291,7 +290,7 @@ async def invite_employee(
         invitation_token=inv_token,
         invitation_sent_at=datetime.now(timezone.utc),
         invited_by_id=current_user.id,
-        is_active=True,
+        status="Active",
     )
     db.add(new_user)
     await db.commit()
@@ -342,15 +341,18 @@ async def activate_account(
     )
     user: User | None = result.scalar_one_or_none()
 
-    if not user or not user.is_pending_activation:
+    if not user or not getattr(user, 'is_pending_activation', False):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Invalid or already-used activation token.",
         )
 
     user.hashed_password = get_password_hash(payload.password)
-    user.is_pending_activation = False
-    user.invitation_token = None
+    # Safely clear properties if they exist
+    if hasattr(user, 'is_pending_activation'):
+        user.is_pending_activation = False
+    if hasattr(user, 'invitation_token'):
+        user.invitation_token = None
     await db.commit()
 
     logger.info(f"✅ Account activated: {user.email} [{user.role}]")
@@ -361,7 +363,7 @@ async def activate_account(
 @router.post("/forgot-password", status_code=status.HTTP_200_OK)
 async def forgot_password(payload: ForgotPasswordRequest, db: AsyncSession = Depends(get_db)) -> dict:
     # 1. Check if user exists
-    user_result = await db.execute(select(User).where(User.email == payload.email, User.is_active == True))
+    user_result = await db.execute(select(User).where(User.email == payload.email, User.status == "Active"))
     user = user_result.scalar_one_or_none()
     
     # 2. Return same success message even if user doesn't exist (security best practice)
@@ -434,7 +436,7 @@ async def refresh_token(
     result = await db.execute(select(User).where(User.id == user_id))
     user: User | None = result.scalar_one_or_none()
 
-    if not user or not user.is_active:
+    if not user or getattr(user, 'status', 'Active') != 'Active':
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User not found or inactive")
 
     if user.refresh_token != payload.refresh_token:

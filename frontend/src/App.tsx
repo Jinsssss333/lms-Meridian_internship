@@ -7,7 +7,7 @@ import AppLayout from './components/Layout/AppLayout';
 // Pages
 import LoginPage from './pages/LoginPage';
 import DashboardPage from './pages/DashboardPage';
-import LeadsPage from './pages/LeadsPage';
+import ContactsPage from './pages/contacts/ContactsPage';
 import LeadDetailPage from './pages/LeadDetailPage';
 import ReportsPage from './pages/ReportsPage';
 import PipelineReviewPage from './pages/PipelineReviewPage';
@@ -16,11 +16,7 @@ import TeamsPage from './pages/TeamsPage';
 import SettingsPage from './pages/SettingsPage';
 import LeadSourcesPage from './pages/master/LeadSourcesPage';
 import LeadForPage from './pages/master/LeadForPage';
-import FreshFollowupPage from './pages/contacts/FreshFollowupPage';
-import RepeatFollowupPage from './pages/contacts/RepeatFollowupPage';
-import AddFollowupPage from './pages/contacts/AddFollowupPage';
-import BulkFollowupPage from './pages/contacts/BulkFollowupPage';
-import TodayFollowupPage from './pages/contacts/TodayFollowupPage';
+import FollowUpPage from './pages/tasks/FollowUpPage';
 import TasksPage from './pages/tasks/TasksPage';
 import TaskCategoryPage from './pages/tasks/TaskCategoryPage';
 import LabelMasterPage from './pages/tasks/LabelMasterPage';
@@ -28,7 +24,6 @@ import EmailTemplatesPage from './pages/templates/EmailTemplatesPage';
 import WhatsAppTemplatesPage from './pages/templates/WhatsAppTemplatesPage';
 import AssignFunctionalityPage from './pages/admin/AssignFunctionalityPage';
 import AssignMenuPage from './pages/admin/AssignMenuPage';
-import AddContactPage from './pages/contacts/AddContactPage';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -51,7 +46,7 @@ function AppRoutes() {
       <Route path="/" element={<ProtectedRoute><AppLayout /></ProtectedRoute>}>
         <Route index element={<Navigate to="/dashboard" replace />} />
         <Route path="dashboard" element={<DashboardPage />} />
-        <Route path="leads" element={<LeadsPage />} />
+        <Route path="leads" element={<ContactsPage />} />
         <Route path="leads/:id" element={<LeadDetailPage />} />
         <Route path="reports" element={<ReportsPage />} />
         <Route path="pipeline" element={<PipelineReviewPage />} />
@@ -60,11 +55,7 @@ function AppRoutes() {
         <Route path="settings" element={<SettingsPage />} />
         <Route path="master/lead-sources" element={<LeadSourcesPage />} />
         <Route path="master/lead-for" element={<LeadForPage />} />
-        <Route path="leads/fresh" element={<FreshFollowupPage />} />
-        <Route path="leads/repeat" element={<RepeatFollowupPage />} />
-        <Route path="leads/bulk" element={<BulkFollowupPage />} />
-        <Route path="leads/today" element={<TodayFollowupPage />} />
-        <Route path="leads/:id/followup" element={<AddFollowupPage />} />
+        <Route path="follow-up" element={<FollowUpPage />} />
         <Route path="tasks" element={<TasksPage />} />
         <Route path="tasks/categories" element={<TaskCategoryPage />} />
         <Route path="tasks/labels" element={<LabelMasterPage />} />
@@ -72,8 +63,6 @@ function AppRoutes() {
         <Route path="templates/whatsapp" element={<WhatsAppTemplatesPage />} />
         <Route path="admin/permissions" element={<AssignFunctionalityPage />} />
         <Route path="admin/menu" element={<AssignMenuPage />} />
-        <Route path="contacts/new" element={<AddContactPage />} />
-        <Route path="leads/new" element={<AddContactPage />} />
       </Route>
       <Route path="*" element={<Navigate to="/dashboard" replace />} />
     </Routes>

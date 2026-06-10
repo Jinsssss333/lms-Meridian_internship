@@ -2,9 +2,9 @@ import { useState, useRef } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Mail, Bold, Italic, Underline, AlignLeft, AlignCenter, AlignRight, Link2, Image as ImageIcon, Send, X } from 'lucide-react';
 import toast from 'react-hot-toast';
-import { leadsApi } from '../../api/leads';
+import { contactsApi } from '../../api/contacts';
 import { messagesApi } from '../../api/messages';
-import type { Lead } from '../../types';
+import type { Contact } from '../../types';
 
 export default function EmailTemplatesPage() {
   const [selectedLeadId, setSelectedLeadId] = useState<string>('');
@@ -21,23 +21,23 @@ export default function EmailTemplatesPage() {
   const [isSending, setIsSending] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const { data: leadsData } = useQuery({
-    queryKey: ['leads-dropdown'],
-    queryFn: () => leadsApi.getLeads({ page_size: 100 }),
+  const { data: contactsData } = useQuery({
+    queryKey: ['contacts-dropdown'],
+    queryFn: () => contactsApi.getContacts({ page_size: 100 }),
   });
 
-  const leads = leadsData?.items ?? [];
+  const contacts = contactsData?.items ?? [];
 
   const handleLeadChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
     const id = e.target.value;
     setSelectedLeadId(id);
-    const lead = leads.find(l => l.id === id);
-    if (lead) {
+    const contact = contacts.find((c: any) => c.id === id);
+    if (contact) {
       setForm(f => ({
         ...f,
-        name: `${lead.first_name} ${lead.last_name || ''}`.trim(),
-        mobile: lead.phone || '',
-        to: lead.email || '',
+        name: contact.contact_person || '',
+        mobile: contact.mobile || '',
+        to: contact.email || '',
       }));
     } else {
       setForm(f => ({ ...f, name: '', mobile: '', to: '' }));
@@ -79,8 +79,9 @@ export default function EmailTemplatesPage() {
       setSelectedLeadId('');
       setFile(null);
       if (fileInputRef.current) fileInputRef.current.value = '';
-    } catch (err) {
-      toast.error('Failed to send email');
+    } catch (err: any) {
+      const errMsg = err.response?.data?.detail || err.response?.data?.message || err.message || 'Failed to send email';
+      toast.error(typeof errMsg === 'string' ? errMsg : JSON.stringify(errMsg));
     } finally {
       setIsSending(false);
     }
@@ -104,8 +105,8 @@ export default function EmailTemplatesPage() {
             <label style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-secondary)' }}>AUTOFILL FROM LEAD</label>
             <select className="form-input" value={selectedLeadId} onChange={handleLeadChange}>
               <option value="">-- Select a Lead --</option>
-              {leads.map(l => (
-                <option key={l.id} value={l.id}>{l.first_name} {l.last_name} ({l.email || 'No email'})</option>
+              {contacts.map((c: any) => (
+                <option key={c.id} value={c.id}>{c.contact_person} ({c.email || 'No email'})</option>
               ))}
             </select>
           </div>

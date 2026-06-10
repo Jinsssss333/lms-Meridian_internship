@@ -864,9 +864,8 @@ code {
   font-size: var(--font-size-sm); outline: none; cursor: pointer;
   transition: var(--transition-fast);
 }
-.filter-select:focus { border-color: var(--accent-primary); }
-.filter-select option { background: #1e1e2e; }
-
+.filter-select:focus { border-color: var(--accent-primary); box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.1); }
+.filter-select option { background: #ffffff; color: var(--text-primary); }
 .filter-toggle { display: flex; align-items: center; gap: 6px; cursor: pointer; font-size: var(--font-size-sm); color: var(--text-secondary); white-space: nowrap; }
 .filter-toggle input { cursor: pointer; accent-color: var(--accent-primary); }
 

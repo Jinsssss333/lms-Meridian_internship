@@ -38,10 +38,11 @@ import {
   useSLABreachReport,
   useAgingReport,
 } from '../hooks/useReports'
-import { useLeads } from '../hooks/useLeads'
+import { contactsApi } from '../api/contacts'
+import { useQuery } from '@tanstack/react-query'
 import { useAuth } from '../hooks/useAuth'
 import { formatDistanceToNow, parseISO } from 'date-fns'
-import type { UserRole, Lead } from '../types'
+import type { UserRole, Contact } from '../types'
 
 // ─── Dev-only role override state ─────────────────────────────────────────────
 // Initialised to a safe default. The dev switcher overrides this locally.
@@ -107,23 +108,23 @@ function ActivityIcon({ type }: { type: string }) {
 
 // ─── Log Call Outcome Drawer (Sales Executive only) ───────────────────────────
 function LogCallOutcomeDrawer({
-  lead, onClose, onSubmit,
+  contact, onClose, onSubmit,
 }: {
-  lead: Lead | null
+  contact: Contact | null
   onClose: () => void
-  onSubmit: (leadId: string, outcome: string, note: string, isMeaningful: boolean) => void
+  onSubmit: (contactId: string, outcome: string, note: string, isMeaningful: boolean) => void
 }) {
   const [outcome, setOutcome]       = useState('')
   const [note, setNote]             = useState('')
   const [meaningful, setMeaningful] = useState(false)
   const [submitting, setSubmitting] = useState(false)
 
-  if (!lead) return null
+  if (!contact) return null
 
   const handleSubmit = async () => {
     if (!outcome) return
     setSubmitting(true)
-    await onSubmit(lead.id, outcome, note, meaningful)
+    await onSubmit(contact.id, outcome, note, meaningful)
     setSubmitting(false)
     setOutcome('')
     setNote('')
@@ -159,7 +160,7 @@ function LogCallOutcomeDrawer({
               Log Call Outcome
             </div>
             <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>
-              {lead.first_name} {lead.last_name} · {lead.pipeline_stage}
+              {contact.contact_person} · {contact.lead_status}
             </div>
           </div>
           <button className="btn btn-ghost btn-icon" onClick={onClose}>
@@ -471,13 +472,16 @@ export default function DashboardPage() {
   const { data: sources = [], isLoading: sourcesLoading } = useSourcePerformance()
   const { data: funnel } = usePipelineFunnel()
   const { data: slaBreaches = [] } = useSLABreachReport(5)
-  const { data: ownLeadData } = useLeads({
-    page: 1, page_size: 10,
-    assigned_agent_id: effectiveRole === 'Sales Executive' ? effectiveUser.id : undefined,
+  const { data: ownLeadData } = useQuery({
+    queryKey: ['contacts', 'dashboard-own', effectiveRole, effectiveUser.id],
+    queryFn: () => contactsApi.getContacts({
+      page: 1, page_size: 10,
+      allocated_to_id: effectiveRole === 'Sales Executive' ? effectiveUser.id : undefined,
+    })
   })
 
   // ── Log Call Outcome drawer state ─────────────────────────────────────────
-  const [drawerLead, setDrawerLead] = useState<Lead | null>(null)
+  const [drawerContact, setDrawerContact] = useState<Contact | null>(null)
 
   const handleLogActivity = async (
     leadId: string, outcome: string, note: string, isMeaningful: boolean
@@ -496,30 +500,16 @@ export default function DashboardPage() {
   const funnelData = rawFunnel.length > 0
     ? rawFunnel.map((s: any) => ({ stage: s.stage, count: s.lead_count ?? 0 }))
     : [
-        { stage: 'New',         count: 342 },
-        { stage: 'Contacted',   count: 218 },
-        { stage: 'Interested',  count: 134 },
-        { stage: 'Negotiating', count: 78  },
-        { stage: 'Closed Won',  count: 41  },
-        { stage: 'Closed Lost', count: 19  },
+        { stage: 'Open',         count: 0 },
+        { stage: 'In Progress',  count: 0 },
+        { stage: 'Closed',       count: 0 },
       ]
 
   const sourceData = sources.length > 0 ? sources.slice(0, 6) : [
-    { source: 'Facebook Ads', total_leads: 412, avg_lead_score: 72 },
-    { source: 'Google Ads',   total_leads: 338, avg_lead_score: 69 },
-    { source: 'Organic',      total_leads: 201, avg_lead_score: 61 },
-    { source: 'Referral',     total_leads: 156, avg_lead_score: 78 },
-    { source: 'LinkedIn',     total_leads: 98,  avg_lead_score: 64 },
-    { source: 'Email',        total_leads: 74,  avg_lead_score: 55 },
+    { source: 'No Data', total_leads: 0, avg_lead_score: 0, contacted_pct: 0, converted_pct: 0 },
   ]
 
-  const slaData = slaBreaches.length > 0 ? slaBreaches.slice(0, 5) : [
-    { lead_id: '1', lead_name: 'James Morrison',    stage: 'Contacted',   hours_overdue: 4.2, score_tier: 'hot' },
-    { lead_id: '2', lead_name: 'Sarah Chen',        stage: 'Interested',  hours_overdue: 2.8, score_tier: 'warm' },
-    { lead_id: '3', lead_name: 'Robert Williams',   stage: 'New',         hours_overdue: 7.1, score_tier: 'hot' },
-    { lead_id: '4', lead_name: 'Emma Thompson',     stage: 'Negotiating', hours_overdue: 1.5, score_tier: 'warm' },
-    { lead_id: '5', lead_name: 'Michael Brown',     stage: 'Closed Lost', hours_overdue: 9.3, score_tier: 'cold' },
-  ]
+  const slaData = slaBreaches.length > 0 ? slaBreaches.slice(0, 5) : []
 
   const terminalStates = ['Closed Won', 'Closed Lost', 'Archived'];
 
@@ -536,7 +526,7 @@ export default function DashboardPage() {
     { id: '4', text: 'SLA Escalation: Lead #IN-4821 pushed to TL direct oversight', time: '1h ago', icon: '🚨' },
   ]
 
-  const ownLeads: Lead[] = (ownLeadData?.items ?? [])
+  const ownLeads: Contact[] = (ownLeadData?.items ?? [])
 
   // ── Stat cards (Split by Blueprint logic) ──────────────────────────────────
   const volumeCards = [
@@ -672,17 +662,16 @@ export default function DashboardPage() {
                   <div>Action</div>
                 </div>
 
-                {(ownLeads.length > 0 ? ownLeads : Array.from({ length: 5 }) as Lead[]).map((lead, i) => {
-                  if (!lead) return (
+                {(ownLeads.length > 0 ? ownLeads : Array.from({ length: 5 }) as Contact[]).map((contact, i) => {
+                  if (!contact) return (
                     <div key={i} className="skeleton" style={{ height: 44, borderRadius: 8, marginBottom: 6 }} />
                   )
-                  // Determine if current exec owns this lead
-                  const isOwner = lead.primary_owner_id === effectiveUser.id
-                    || lead.secondary_collaborator_id === effectiveUser.id
+                  // Determine if current exec owns this contact
+                  const isOwner = contact.allocated_to_id === effectiveUser.id
 
                   return (
                     <div
-                      key={lead.id}
+                      key={contact.id}
                       style={{
                         display: 'grid',
                         gridTemplateColumns: '1fr 140px 120px 120px 120px 80px',
@@ -695,14 +684,15 @@ export default function DashboardPage() {
                       }}
                       onMouseEnter={e => (e.currentTarget.style.background = 'var(--bg-card)')}
                       onMouseLeave={e => (e.currentTarget.style.background = 'transparent')}
-                      onClick={() => navigate(`/leads/${lead.id}`)}
+                      onClick={() => navigate(`/leads/${contact.id}`)}
                     >
                       <div>
                         <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)' }}>
-                          {lead.first_name} {lead.last_name ?? ''}
+                          {contact.contact_person}
                         </div>
                         <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-                          {lead.lead_source ?? 'Unknown source'}
+                          {/* We don't have lead_source strictly as a string anymore without populating, fallback string */}
+                          {contact.lead_type ?? 'Unknown source'}
                         </div>
                       </div>
                       <div>
@@ -711,14 +701,14 @@ export default function DashboardPage() {
                           background: 'rgba(71,85,105,0.12)', color: 'var(--accent-primary)',
                           padding: '2px 8px', borderRadius: 99,
                         }}>
-                          {lead.pipeline_stage ?? 'New'}
+                          {contact.lead_status ?? 'Open'}
                         </span>
                       </div>
                       {/* Masked for non-owners */}
                       <div style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 12 }}>
                         <Phone size={11} color="var(--text-muted)" />
                         <span style={{ color: isOwner ? 'var(--text-primary)' : 'var(--text-muted)', fontFamily: isOwner ? 'inherit' : 'monospace' }}>
-                          {isOwner ? (lead.phone ?? '—') : maskPhone(lead.phone)}
+                          {isOwner ? (contact.mobile ?? '—') : maskPhone(contact.mobile)}
                         </span>
                       </div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 12, overflow: 'hidden' }}>
@@ -727,21 +717,21 @@ export default function DashboardPage() {
                           color: isOwner ? 'var(--text-primary)' : 'var(--text-muted)',
                           overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
                         }}>
-                          {isOwner ? (lead.email ?? '—') : maskEmail(lead.email)}
+                          {isOwner ? (contact.email ?? '—') : maskEmail(contact.email)}
                         </span>
                       </div>
                       <div>
                         <span style={{
                           fontSize: 12, fontWeight: 700,
-                          color: lead.lead_score >= 70 ? '#f59e0b' : lead.lead_score >= 40 ? '#06b6d4' : 'var(--text-muted)',
+                          color: 'var(--text-muted)',
                         }}>
-                          {lead.lead_score ?? 0}
+                          {contact.lead_priority ?? 'Medium'}
                         </span>
                       </div>
                       <div>
                         <button
                           className="btn btn-sm btn-primary"
-                          onClick={e => { e.stopPropagation(); setDrawerLead(lead) }}
+                          onClick={e => { e.stopPropagation(); setDrawerContact(contact) }}
                           style={{ fontSize: 11, padding: '4px 10px', whiteSpace: 'nowrap' }}
                         >
                           Log Call
@@ -857,10 +847,10 @@ export default function DashboardPage() {
                   >
                     <div>
                       <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)' }}>
-                        {lead.first_name} {lead.last_name ?? ''}
+                        {lead.contact_person}
                       </div>
                       <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-                        {lead.lead_source ?? '—'} · Score {lead.lead_score}
+                        {lead.lead_type ?? '—'} · Priority {lead.lead_priority}
                       </div>
                     </div>
                     <span style={{
@@ -868,16 +858,16 @@ export default function DashboardPage() {
                       background: 'rgba(71,85,105,0.12)', color: 'var(--accent-primary)',
                       padding: '2px 8px', borderRadius: 99, textAlign: 'center',
                     }}>
-                      {lead.pipeline_stage ?? 'New'}
+                      {lead.lead_status ?? 'New'}
                     </span>
-                    {!terminalStates.includes(lead.pipeline_stage ?? '') && (
+                    {!terminalStates.includes(lead.lead_status ?? '') && (
                       <span style={{
                         fontSize: 11, fontWeight: 700,
-                        color: lead.sla_breached ? 'var(--danger)' : 'var(--text-muted)',
-                        background: lead.sla_breached ? 'var(--danger-muted)' : 'transparent',
-                        padding: lead.sla_breached ? '2px 7px' : 0, borderRadius: 99,
+                        color: 'var(--text-muted)',
+                        background: 'transparent',
+                        padding: 0, borderRadius: 99,
                       }}>
-                        {lead.sla_breached ? '⚠ SLA' : 'On Time'}
+                        On Time
                       </span>
                     )}
                     {/* Reassign button — TL scoped only */}
@@ -1071,10 +1061,10 @@ export default function DashboardPage() {
       )}
 
       {/* ── Log Call Outcome Drawer ─────────────────────────────────────────── */}
-      {drawerLead && (
+      {drawerContact && (
         <LogCallOutcomeDrawer
-          lead={drawerLead}
-          onClose={() => setDrawerLead(null)}
+          contact={drawerContact}
+          onClose={() => setDrawerContact(null)}
           onSubmit={handleLogActivity}
         />
       )}

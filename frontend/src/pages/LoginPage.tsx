@@ -115,10 +115,10 @@ export default function LoginPage() {
             </div>
             <div>
               <div style={{ fontSize: 18, fontWeight: 800, color: 'var(--text-primary)', letterSpacing: '-0.02em' }}>
-                MeriBoy LMS
+                Hilite LMS
               </div>
               <div style={{ fontSize: 11, color: 'var(--text-secondary)', letterSpacing: '0.1em', textTransform: 'uppercase' }}>
-                CRM Platform
+                Lead Management System
               </div>
             </div>
           </div>
@@ -154,7 +154,7 @@ export default function LoginPage() {
             fontSize: 15, color: 'var(--text-secondary)',
             lineHeight: 1.7, maxWidth: 400,
           }}>
-            Full-stack CRM with real-time pipeline tracking, SLA alerts, and role-based access for every team.
+            Full-stack LMS with real-time pipeline tracking, SLA alerts, and role-based access for every team.
           </p>
 
           {/* Feature pills */}

@@ -1,73 +1,86 @@
-"""
-Seed script — creates an initial Admin user for first-time setup.
-Run once after: alembic upgrade head
-
-Usage:
-    cd backend
-    python seed.py
-"""
-
 import asyncio
 import uuid
-from datetime import datetime, timezone
-
-from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker
-from sqlalchemy import select
-
-import sys
-import os
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-
-from app.config import settings
-from app.models import User, UserRole, Team
-from app.auth import get_password_hash
-
+from sqlalchemy.ext.asyncio import AsyncSession
+from app.database import AsyncSessionLocal
+from app.models import User, UserRoleEnum, UserStatusEnum, AvailabilityStatusEnum, Team, LeadSource, LeadFor, LeadPriorityMaster, Lead, LeadIdentity, StageEnum, LeadTypeEnum
+from app.auth.__init__ import get_password_hash
 
 async def seed():
-    engine = create_async_engine(settings.DATABASE_URL, echo=False)
-    Session = async_sessionmaker(engine, expire_on_commit=False)
-
-    async with Session() as db:
-        # Check if admin already exists
-        result = await db.execute(select(User).where(User.role == UserRole.ADMIN))
-        existing_admin = result.scalar_one_or_none()
-
-        if existing_admin:
-            print(f"✅ Admin user already exists: {existing_admin.email}")
-            return
-
-        # Create default team
-        default_team = Team(
-            id=uuid.uuid4(),
-            name="Default Team",
-            description="Default team created during initial setup",
-            is_active=True,
-        )
-        db.add(default_team)
-        await db.flush()
-
-        # Create admin user
+    async with AsyncSessionLocal() as db:
+        print("Seeding database...")
+        
+        # 1. Team
+        team_id = uuid.uuid4()
+        team = Team(id=team_id, name="Alpha Sales")
+        db.add(team)
+        
+        # 2. Users
+        admin_id = uuid.uuid4()
         admin = User(
-            id=uuid.uuid4(),
-            first_name="System",
-            last_name="Admin",
-            email="admin@lms.local",
-            hashed_password=get_password_hash("Admin@123456"),
-            role=UserRole.ADMIN,
-            is_active=True,
-            team_id=None,
-            max_active_leads_cap=9999,
+            id=admin_id,
+            name="Super Admin",
+            email="admin@test.com",
+            hashed_password=get_password_hash("password123"),
+            role=UserRoleEnum.ADMIN.value,
+            status=UserStatusEnum.ACTIVE.value,
+            availability_status=AvailabilityStatusEnum.AVAILABLE.value
         )
         db.add(admin)
-
+        
+        agent_id = uuid.uuid4()
+        agent = User(
+            id=agent_id,
+            name="John Agent",
+            email="agent@test.com",
+            hashed_password=get_password_hash("password123"),
+            role=UserRoleEnum.EXECUTIVE.value,
+            team_id=team_id,
+            status=UserStatusEnum.ACTIVE.value,
+            availability_status=AvailabilityStatusEnum.AVAILABLE.value
+        )
+        db.add(agent)
+        
+        await db.flush()
+        
+        # 3. Master Data
+        db.add(LeadSource(name="Google Ads", default_follow_up_channel="WhatsApp"))
+        db.add(LeadSource(name="Website Contact Form", default_follow_up_channel="Email"))
+        db.add(LeadFor(name="Web Development"))
+        db.add(LeadFor(name="SEO Services"))
+        db.add(LeadPriorityMaster(name="High"))
+        db.add(LeadPriorityMaster(name="Medium"))
+        
+        # 4. Dummy Lead
+        lead_id = uuid.uuid4()
+        lead = Lead(
+            id=lead_id,
+            name="Alice Prospect",
+            current_stage=StageEnum.NEW.value,
+            primary_owner_id=agent_id,
+            primary_team_id=team_id,
+            lead_type=LeadTypeEnum.PAID.value,
+            lead_score=85
+        )
+        db.add(lead)
+        
+        ident_phone = LeadIdentity(
+            lead_id=lead_id,
+            identity_type="phone_e164",
+            raw_value="555-1234",
+            normalized_value="+15551234"
+        )
+        db.add(ident_phone)
+        
+        ident_email = LeadIdentity(
+            lead_id=lead_id,
+            identity_type="email_normalized",
+            raw_value="alice@example.com",
+            normalized_value="alice@example.com"
+        )
+        db.add(ident_email)
+        
         await db.commit()
-        print("✅ Seed complete!")
-        print(f"   Admin email:    admin@lms.local")
-        print(f"   Admin password: Admin@123456")
-        print(f"   ⚠️  Change the password immediately after first login!")
-
-    await engine.dispose()
-
+        print("Seeding complete.")
 
 if __name__ == "__main__":
     asyncio.run(seed())

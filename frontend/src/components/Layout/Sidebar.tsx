@@ -178,10 +178,10 @@ export default function Sidebar({ collapsed, onToggle }: SidebarProps) {
               </div>
               <div>
                 <div style={{ fontWeight: 800, fontSize: 15, color: 'var(--text-primary)', letterSpacing: '-0.02em', lineHeight: 1.2 }}>
-                  MeriBoy LMS
+                  Hilite LMS
                 </div>
                 <div style={{ fontSize: 10, color: 'var(--text-muted)', letterSpacing: '0.08em', textTransform: 'uppercase' }}>
-                  CRM Platform
+                  Lead Management System
                 </div>
               </div>
             </div>

@@ -1,175 +1,105 @@
-<<<<<<< HEAD
-# Lead Management System
+# Hilite LMS
 
-Production-grade Lead Ingestion & Staging Engine — FastAPI + PostgreSQL + React
+An enterprise-grade, volume-agnostic Lead Management System built with FastAPI, PostgreSQL, Redis, and React. Featuring a highly scalable 16-table architecture, automated data cleaning, performance-weighted routing, and multi-tenant role isolation.
 
-## Tech Stack
+## 🚀 Key Features & Architectural Overhaul
+
+### 1. 16-Table Unified Architecture
+We migrated from a fragmented data model to a highly scalable **16-table PostgreSQL schema**.
+- **Unified Lead Model**: `Contacts` and `Leads` have been merged into a single centralized `Lead` engine.
+- **Data Normalization**: `LeadIdentity` securely stores PII (Email, Phone), while `LeadTouchpoint` tracks marketing attributions (UTM sources, campaigns).
+- **Extensible Master Data**: Flexible tables for Lead Sources, Task Categories, and Lead Priorities ensure the platform can scale to any custom business logic.
+
+### 2. Advanced Role-Based Access Control (RBAC)
+Robust API and UI-level isolation tailored for different organizational tiers:
+- **Admin**: Full system configuration, user provisioning, and destructive overrides.
+- **Manager**: Cross-team visibility, SLA breach monitoring, and bulk re-assignment.
+- **Team Lead (TL)**: Isolated view of their specific team's performance and pipeline.
+- **Sales Executive**: Focused, distraction-free view restricted only to assigned leads.
+
+### 3. Glassmorphic React UI
+A complete frontend overhaul leveraging modern web design principles:
+- **Aesthetics**: Premium dark-mode ready glassmorphic panels, mesh gradients, and micro-animations.
+- **Data Visualization**: Interactive Recharts integration for Pipeline Funnels, Source Performance, and SLA Breach metrics.
+- **State Management**: Robust TanStack Query integration with centralized Axios interceptors for seamless JWT token refreshing.
+
+### 4. Zero-Data-Loss Processing Pipeline
+- **No Hard Deletes**: The system utilizes a strictly append-only/soft-delete methodology (`status: Active / Archived / Blacklisted / Terminated / Recycling`).
+- **Data Harmonization**: Complex Pydantic `model_validators` dynamically map deeply nested backend relational data into flat, lightning-fast JSON objects for the frontend UI.
+- **Contacts Compatibility Layer**: Legacy contacts APIs are dynamically aliased and routed directly into the new Unified Leads Engine.
+
+### 5. Automated Routing & SLAs
+- **Weighted Round-Robin**: Leads are dynamically assigned to agents based on their `performance_score` and current workload capacity (`max_active_leads`).
+- **Dual Timer System**: Real-time `age_clock` tracks overall lead latency, while strict `sla_deadline` timers monitor stage-specific delays.
+
+---
+
+## 🛠 Tech Stack
 
 | Layer | Technology |
 |-------|-----------|
-| **Frontend** | Vite + React 18, TypeScript, TanStack Query, Recharts |
-| **Backend** | Python 3.12, FastAPI (async) |
-| **ORM** | SQLAlchemy 2.0 (async) + SQLModel |
+| **Frontend** | Vite + React 18, TypeScript, TanStack Query, Recharts, Lucide Icons |
+| **Backend** | Python 3.12, FastAPI (async), Pydantic v2 |
+| **Database** | PostgreSQL 16 (asyncpg), SQLAlchemy 2.0 |
 | **Migrations** | Alembic |
-| **Database** | PostgreSQL 16 |
-| **Queue** | Celery + Redis |
-| **Auth** | JWT (python-jose) + bcrypt |
-| **Fuzzy Match** | RapidFuzz (Levenshtein Distance) |
-| **Email** | Resend |
-| **SMS/WhatsApp** | Twilio |
+| **Caching/Queue** | Redis + Celery |
+| **Auth** | JWT (python-jose), bcrypt |
+| **Infrastructure** | Docker, Docker Compose |
 
 ---
 
-## Quick Start (Local Dev)
+## 💻 Quick Start (Dockerized Development)
 
-### Prerequisites
-- Docker & Docker Compose
-- Node.js 20+ (for frontend)
-- Python 3.12+ (optional — use Docker instead)
+The entire application is completely containerized. You do not need to install Node.js or Python locally.
 
-### 1. Clone & Configure
-
+### 1. Configure Environment
 ```bash
 cp backend/.env.example backend/.env
-# Edit backend/.env with your credentials
+# Edit backend/.env to configure database and JWT secrets
 ```
 
-### 2. Start Database & Redis
-
+### 2. Launch the Stack
 ```bash
-docker-compose up postgres redis -d
+docker-compose up --build -d
 ```
 
-### 3. Run Migrations
+This will instantly spin up:
+- **LMS Backend** (`fastapi` on port `8000`)
+- **LMS Frontend** (`vite` on port `5173`)
+- **PostgreSQL Database** (`postgres` on port `5432`)
+- **Redis Cache** (`redis` on port `6379`)
 
-```bash
-cd backend
-pip install -r requirements.txt
-alembic upgrade head
-```
-
-### 4. Start Backend
-
-```bash
-cd backend
-uvicorn app.main:app --reload --port 8000
-```
-
-### 5. Start Celery Worker
-
-```bash
-cd backend
-celery -A celery_worker worker --loglevel=info
-```
-
-### 6. Start Celery Beat (Scheduler)
-
-```bash
-cd backend
-celery -A celery_worker beat --loglevel=info
-```
-
-### 7. Start Frontend
-
-```bash
-cd frontend
-npm install
-npm run dev
-```
-
-Open http://localhost:5173
+### 3. Access the Application
+- **Web App**: http://localhost:5173
+- **API Swagger Docs**: http://localhost:8000/docs
+- **API ReDoc**: http://localhost:8000/redoc
 
 ---
 
-## Full Docker Stack
+## 📂 Project Structure
 
-```bash
-docker-compose up --build
-```
-
----
-
-## Database Migrations
-
-```bash
-# Create new migration after model changes
-alembic revision --autogenerate -m "description"
-
-# Apply all pending migrations
-alembic upgrade head
-
-# Rollback one migration
-alembic downgrade -1
-
-# View migration history
-alembic history
-```
-
----
-
-## API Documentation
-
-When running in development mode, interactive docs are available at:
-- **Swagger UI**: http://localhost:8000/docs
-- **ReDoc**: http://localhost:8000/redoc
-
----
-
-## Project Structure
-
-```
-Lead-Management-System/
+```text
+Hilite-LMS/
 ├── backend/
 │   ├── app/
-│   │   ├── main.py              # FastAPI entry point
-│   │   ├── config.py            # Settings (Pydantic-settings)
-│   │   ├── database.py          # SQLAlchemy async engine
-│   │   ├── models/              # SQLAlchemy ORM models
-│   │   ├── schemas/             # Pydantic v2 schemas
-│   │   ├── routers/             # API route handlers
-│   │   ├── auth/                # JWT + RBAC
-│   │   ├── pipeline/            # 8-step cleaning pipeline
-│   │   ├── engines/             # SLA + aging timers
-│   │   ├── assignment/          # Weighted Round-Robin router
-│   │   ├── automation/          # Drip, opt-out, notifications
-│   │   └── webhooks/            # Outbound webhook engine
-│   ├── alembic/                 # Migration scripts
-│   ├── celery_worker.py         # Celery tasks + beat schedule
-│   ├── requirements.txt
+│   │   ├── main.py              # FastAPI application core
+│   │   ├── database.py          # SQLAlchemy async session manager
+│   │   ├── models/              # Unified 16-table ORM definitions
+│   │   ├── schemas/             # Pydantic data harmonization validators
+│   │   ├── routers/             # Business logic (leads, master, users, auth, contacts)
+│   │   ├── auth/                # JWT lifecycle & RBAC middleware
+│   │   └── pipeline/            # Async lead ingestion & processing
+│   ├── alembic/                 # Database schema migrations
 │   ├── Dockerfile
-│   └── .env.example
+│   └── requirements.txt
 ├── frontend/
 │   ├── src/
-│   │   ├── pages/               # Dashboard, Leads, Reports, etc.
-│   │   ├── components/          # Reusable UI components
-│   │   ├── api/                 # API client + hooks
-│   │   ├── types/               # TypeScript types
-│   │   └── store/               # Auth state
+│   │   ├── api/                 # Axios clients & endpoint mappers
+│   │   ├── components/          # Glassmorphic UI components
+│   │   ├── pages/               # Dashboards & CRUD Views
+│   │   ├── types/               # TypeScript interfaces
+│   │   └── store/               # Auth state management
+│   ├── Dockerfile
 │   └── package.json
-└── docker-compose.yml
+└── docker-compose.yml           # Unified orchestration
 ```
-
----
-
-## Key Architecture Decisions
-
-### No Hard Deletes
-Every record uses a `status` field: `Active / Archived / Blacklisted / Terminated / Recycling`. The database never executes `DELETE`.
-
-### Dual Timer System
-Each lead has two independent clocks:
-- **Age Clock** (`age_clock`): resets only on *meaningful contact* (logged call outcome)
-- **SLA Clock** (`sla_deadline`): time allowed in current stage per `sla_rules` table
-
-### Weighted Round-Robin Assignment
-`Team Share = Team Size / Total Active Agents` — recalculated dynamically. Agents at `max_active_leads` are skipped. Hot leads (score 70+) route to senior agents first.
-
-### 8-Step Cleaning Pipeline (Background)
-Blacklist → Exact Duplicate → Regex → Disposable Email → Fuzzy Match → Completeness → Consent → Scoring. Runs via Celery — never blocks form submission.
-
-### Compliance
-Every lead stores `consent_timestamp`, `consent_channel`, `consent_text`. Opted-out leads are immediately suppressed across all queues. Blacklisted records are never deleted.
-=======
-# lms-Meridian_internship
-An enterprise-grade, volume-agnostic Lead Ingestion &amp; Staging Engine built with FastAPI, Celery, Redis, and React, featuring automated data cleaning, performance-weighted routing, and multi-tenant role isolation.
->>>>>>> 00b0fc4f0a57c1b1d51aeaa15f986d43f8cf5ce1

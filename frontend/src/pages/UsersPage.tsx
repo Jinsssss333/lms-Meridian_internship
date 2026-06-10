@@ -42,7 +42,7 @@ export default function UsersPage() {
   });
 
   const deactivateMutation = useMutation({
-    mutationFn: (id: string) => apiClient.post(`/users/${id}/deactivate`),
+    mutationFn: (id: string) => apiClient.delete(`/users/${id}`),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['users'] }); toast.success('User deactivated'); },
     onError: (e: any) => toast.error(getErrorMsg(e, 'Cannot deactivate — reassign leads first')),
   });

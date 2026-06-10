@@ -18,7 +18,7 @@ export default function TeamsPage() {
   const createMutation = useMutation({
     mutationFn: (p: typeof form) => apiClient.post('/teams', p),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['teams'] }); setShowModal(false); toast.success('Team created'); },
-    onError: () => toast.error('Failed to create team'),
+    onError: (err: any) => toast.error(err.response?.data?.detail || 'Failed to create team'),
   });
 
   if (isLoading) return <div className="page-loading"><div className="spinner" /></div>;

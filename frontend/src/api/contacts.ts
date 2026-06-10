@@ -7,9 +7,7 @@ export const contactsApi = {
   updateContact: (id: string, data: unknown) => apiClient.put(`/contacts/${id}`, data).then(r => r.data),
   deleteContact: (id: string) => apiClient.delete(`/contacts/${id}`).then(r => r.data),
   bulkDelete: (ids: string[]) => apiClient.post('/contacts/bulk-delete', { ids }).then(r => r.data),
-  importContacts: (formData: FormData) => apiClient.post('/contacts/import', formData, {
-    headers: { 'Content-Type': 'multipart/form-data' },
-  }).then(r => r.data),
+  importContacts: (formData: FormData) => apiClient.post('/contacts/import', formData).then(r => r.data),
 
   getFollowups: (contactId: string) => apiClient.get(`/contacts/${contactId}/followups`).then(r => r.data),
   addFollowup: (contactId: string, data: unknown) => apiClient.post(`/contacts/${contactId}/followups`, data).then(r => r.data),

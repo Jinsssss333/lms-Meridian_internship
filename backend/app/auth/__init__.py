@@ -208,7 +208,7 @@ async def get_current_user(
     result = await db.execute(select(User).where(User.id == UUID(user_id)))
     user = result.scalar_one_or_none()
 
-    if not user or not user.is_active:
+    if not user or user.status != "Active":
         raise credentials_exception
 
     return user
@@ -217,13 +217,8 @@ async def get_current_user(
 async def get_current_active_user(
     current_user: User = Depends(get_current_user),
 ) -> User:
-    if not current_user.is_active:
+    if current_user.status != "Active":
         raise HTTPException(status_code=400, detail="Inactive user")
-    if current_user.is_pending_activation:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Account not yet activated. Please complete the invitation workflow.",
-        )
     return current_user
 
 
