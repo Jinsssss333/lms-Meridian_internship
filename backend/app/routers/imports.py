@@ -1,27 +1,23 @@
 """
 Bulk Import Router — /api/v1/imports/
 
-Handle CSV bulk imports of leads.
+Handle CSV bulk imports of leads — inline processing (no Celery required).
 
 Endpoints:
-  POST /imports/csv   — Upload CSV file, create ImportBatch, enqueue Celery task
-  GET  /imports       — List all import batches with status
-  GET  /imports/{id}  — Get a specific import batch status and error log
+  POST /imports/csv   — Upload CSV, process rows directly and return summary
 """
 
 import io
 import csv
-from uuid import UUID
+import uuid
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 from loguru import logger
-from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.auth import get_current_user, require_tl_plus
+from app.auth.__init__ import get_current_active_user
 from app.database import get_db
-from app.models import ImportBatch, User
-from app.schemas import ImportBatchResponse
+from app.models import User, UserRoleEnum, Lead, LeadIdentity
 
 router = APIRouter()
 
@@ -37,49 +33,40 @@ ALLOWED_CONTENT_TYPES = {
     "application/octet-stream",
 }
 
-# Required columns in the CSV
-REQUIRED_COLUMNS = {"first_name"}
+# Required columns in the CSV — at minimum need a name or first_name
+REQUIRED_COLUMNS = {"name"} | {"first_name"}
 OPTIONAL_COLUMNS = {
-    "last_name", "email", "phone", "lead_source", "lead_type",
-    "consent_timestamp", "consent_channel", "utm_source", "utm_medium",
-    "utm_campaign", "tags", "notes",
+    "last_name", "email", "phone", "lead_source", "lead_type", "remarks",
+    "mobile", "country", "state", "city", "address",
 }
-
-
-# ─── POST /imports/csv ────────────────────────────────────────────────────────────
 
 
 @router.post(
     "/csv",
-    response_model=ImportBatchResponse,
     summary="Upload CSV file to bulk import leads",
-    status_code=status.HTTP_202_ACCEPTED,
+    status_code=status.HTTP_200_OK,
 )
 async def upload_csv(
     file: UploadFile = File(..., description="CSV file containing lead data"),
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(require_tl_plus),
-) -> ImportBatchResponse:
+    current_user: User = Depends(get_current_active_user),
+):
     """
     Upload a CSV file to bulk import leads into the system.
 
-    Each row is processed asynchronously by the Celery worker — the same
-    pipeline (blacklist → duplicate → regex → scoring) runs per row.
+    Each row is processed directly — a Lead record is created for each valid row.
 
-    Returns an ImportBatch record immediately with status='queued'.
-    Poll GET /imports/{id} for progress.
+    CSV must have at minimum: name OR first_name column.
+    Optional: last_name, email, phone/mobile, lead_source, remarks, country, state, city
 
-    CSV must have at minimum: first_name column.
-    Optional: last_name, email, phone, lead_source, lead_type,
-              consent_timestamp, consent_channel, utm_*
-
-    Max file size: 10 MB. Max rows: 10,000 per batch.
+    Max file size: 10 MB. Max rows: 5,000 per batch.
     """
-    # Validate file type
-    if file.content_type and file.content_type not in ALLOWED_CONTENT_TYPES:
+    # Validate file type (be lenient — browser CSV may send various content types)
+    content_type = file.content_type or ""
+    if content_type and content_type not in ALLOWED_CONTENT_TYPES and "csv" not in content_type and "text" not in content_type:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Invalid file type '{file.content_type}'. Must be a CSV file.",
+            detail=f"Invalid file type '{content_type}'. Please upload a CSV file.",
         )
 
     # Read file content (enforce size limit)
@@ -87,7 +74,7 @@ async def upload_csv(
     if len(content) > MAX_FILE_SIZE_BYTES:
         raise HTTPException(
             status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
-            detail=f"File too large. Maximum allowed size is {MAX_FILE_SIZE_BYTES // (1024 * 1024)} MB",
+            detail=f"File too large. Maximum allowed size is 10 MB",
         )
 
     if not content:
@@ -96,27 +83,26 @@ async def upload_csv(
             detail="Uploaded file is empty",
         )
 
-    # Parse CSV to validate structure and count rows
+    # Parse CSV
     try:
-        text_content = content.decode("utf-8-sig")  # Handle BOM
+        text_content = content.decode("utf-8-sig")  # Handle BOM from Excel
         reader = csv.DictReader(io.StringIO(text_content))
-        headers = set(reader.fieldnames or [])
-    except (UnicodeDecodeError, Exception) as e:
+        headers = set(h.strip().lower() for h in (reader.fieldnames or []))
+    except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"Could not parse CSV file: {str(e)}. Ensure UTF-8 encoding.",
         )
 
-    # Validate required columns
-    missing_required = REQUIRED_COLUMNS - headers
-    if missing_required:
+    # Validate at least one name-like column exists
+    has_name = "name" in headers or "first_name" in headers
+    if not has_name:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"CSV is missing required columns: {sorted(missing_required)}. "
-                   f"Found columns: {sorted(headers)}",
+            detail=f"CSV must have a 'name' or 'first_name' column. Found: {sorted(headers)}",
         )
 
-    # Count rows (read entire CSV for validation — for very large files consider streaming)
+    # Read all rows
     rows = list(reader)
     total_rows = len(rows)
 
@@ -126,165 +112,96 @@ async def upload_csv(
             detail="CSV file has no data rows (only headers found)",
         )
 
-    if total_rows > 10_000:
+    if total_rows > 5_000:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"CSV file has {total_rows} rows. Maximum allowed is 10,000 rows per batch. "
-                   "Split the file and upload in multiple batches.",
+            detail=f"CSV file has {total_rows} rows. Maximum allowed is 5,000 rows per batch.",
         )
 
-    # Create ImportBatch record
-    batch = ImportBatch(
-        filename=file.filename or "upload.csv",
-        total_rows=total_rows,
-        status="queued",
-        imported_by_id=current_user.id,
-    )
-    db.add(batch)
-    await db.commit()
-    await db.refresh(batch)
+    # Process each row and create Lead records
+    success_count = 0
+    failed_count = 0
+    errors = []
+
+    for i, row in enumerate(rows, start=2):  # start=2 because row 1 is header
+        try:
+            # Normalize keys
+            norm_row = {k.strip().lower(): v.strip() for k, v in row.items() if v and v.strip()}
+
+            # Build name
+            if "name" in norm_row:
+                name = norm_row["name"]
+            elif "first_name" in norm_row:
+                name = norm_row.get("first_name", "")
+                if "last_name" in norm_row:
+                    name = f"{name} {norm_row['last_name']}".strip()
+
+            if not name:
+                failed_count += 1
+                errors.append({"row": i, "reason": "Name is empty"})
+                continue
+
+            # Create Lead
+            lead = Lead(
+                name=name,
+                current_stage="New",
+                status="Active",
+                lead_type="Self-Sourced",
+                lead_score=50,
+                primary_owner_id=current_user.id,
+            )
+            db.add(lead)
+            await db.flush()  # Get the lead ID
+
+            # Add identities for phone and email
+            phone = norm_row.get("phone") or norm_row.get("mobile")
+            if phone:
+                identity = LeadIdentity(
+                    lead_id=lead.id,
+                    identity_type="phone_raw",
+                    raw_value=phone,
+                    normalized_value=phone,
+                )
+                db.add(identity)
+
+            email = norm_row.get("email")
+            if email and "@" in email:
+                identity = LeadIdentity(
+                    lead_id=lead.id,
+                    identity_type="email_normalized",
+                    raw_value=email,
+                    normalized_value=email.lower(),
+                )
+                db.add(identity)
+
+            success_count += 1
+
+        except Exception as e:
+            failed_count += 1
+            errors.append({"row": i, "reason": str(e)})
+            continue
+
+    # Commit all successful leads
+    try:
+        await db.commit()
+    except Exception as e:
+        await db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Database error while saving leads: {str(e)}",
+        )
 
     logger.info(
-        f"📁 Import batch created: {batch.id} — {file.filename} "
-        f"({total_rows} rows) by {current_user.email}"
+        f"CSV Import complete: {success_count} created, {failed_count} failed "
+        f"from {file.filename} by {current_user.email}"
     )
-
-    # Enqueue Celery task with the raw CSV data
-    try:
-        from app.celery_app import process_import_batch_task  # type: ignore[import]
-        process_import_batch_task.delay(str(batch.id), text_content)
-        logger.info(f"✅ Celery task enqueued for import batch {batch.id}")
-    except ImportError:
-        # Development fallback — mark batch as needing processing
-        logger.warning(
-            f"⚠️  Celery not available — import batch {batch.id} queued but not yet processed. "
-            "Start Celery worker to process."
-        )
-
-    return ImportBatchResponse.model_validate(batch)
-
-
-# ─── GET /imports ─────────────────────────────────────────────────────────────────
-
-
-@router.get(
-    "",
-    response_model=dict,
-    summary="List all import batches",
-    status_code=status.HTTP_200_OK,
-)
-async def list_import_batches(
-    page: int = Query(default=1, ge=1),
-    page_size: int = Query(default=25, ge=1, le=100),
-    status_filter: str | None = Query(
-        default=None,
-        alias="status",
-        description="Filter by batch status (queued/processing/completed/failed)",
-    ),
-    db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
-) -> dict:
-    """
-    Lists all import batches.
-
-    Role scoping:
-    - Admin/Manager: see all batches
-    - TL/Agent: see only their own batches
-    """
-    query = select(ImportBatch)
-
-    # Scope TL and Agent to their own batches
-    from app.models import UserRole
-    if current_user.role not in (UserRole.ADMIN, UserRole.MANAGER):
-        query = query.where(ImportBatch.imported_by_id == current_user.id)
-
-    if status_filter:
-        valid_statuses = {"queued", "processing", "completed", "failed"}
-        if status_filter not in valid_statuses:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Invalid status filter '{status_filter}'. Valid: {sorted(valid_statuses)}",
-            )
-        query = query.where(ImportBatch.status == status_filter)
-
-    count_result = await db.execute(select(func.count()).select_from(query.subquery()))
-    total = count_result.scalar_one()
-
-    offset = (page - 1) * page_size
-    result = await db.execute(
-        query.order_by(ImportBatch.created_at.desc()).offset(offset).limit(page_size)
-    )
-    batches = result.scalars().all()
 
     return {
-        "total": total,
-        "page": page,
-        "page_size": page_size,
-        "items": [ImportBatchResponse.model_validate(b) for b in batches],
-    }
-
-
-# ─── GET /imports/{id} ────────────────────────────────────────────────────────────
-
-
-@router.get(
-    "/{batch_id}",
-    response_model=dict,
-    summary="Get import batch status and error log",
-    status_code=status.HTTP_200_OK,
-)
-async def get_import_batch(
-    batch_id: UUID,
-    db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
-) -> dict:
-    """
-    Returns detailed status of an import batch including:
-    - Processing progress (processed_rows / total_rows)
-    - Success/failure row counts
-    - Per-row error log (if any rows failed validation or pipeline rejection)
-
-    Agents and TLs can only view their own batches.
-    """
-    result = await db.execute(
-        select(ImportBatch).where(ImportBatch.id == batch_id)
-    )
-    batch = result.scalar_one_or_none()
-
-    if not batch:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Import batch {batch_id} not found",
-        )
-
-    # Access control — non-admin can only see their own batches
-    from app.models import UserRole
-    if (
-        current_user.role not in (UserRole.ADMIN, UserRole.MANAGER)
-        and str(batch.imported_by_id) != str(current_user.id)
-    ):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="You do not have access to this import batch",
-        )
-
-    # Calculate progress percentage
-    progress_pct = 0.0
-    if batch.total_rows and batch.total_rows > 0:
-        progress_pct = round((batch.processed_rows / batch.total_rows) * 100, 1)
-
-    return {
-        "id": str(batch.id),
-        "filename": batch.filename,
-        "status": batch.status,
-        "total_rows": batch.total_rows,
-        "processed_rows": batch.processed_rows,
-        "success_rows": batch.success_rows,
-        "failed_rows": batch.failed_rows,
-        "progress_pct": progress_pct,
-        "error_log": batch.error_log,  # List of {row, reason} dicts
-        "imported_by_id": str(batch.imported_by_id),
-        "started_at": batch.started_at.isoformat() if batch.started_at else None,
-        "completed_at": batch.completed_at.isoformat() if batch.completed_at else None,
-        "created_at": batch.created_at.isoformat(),
+        "status": "completed",
+        "filename": file.filename,
+        "total_rows": total_rows,
+        "success_rows": success_count,
+        "failed_rows": failed_count,
+        "errors": errors[:20],  # Return first 20 errors max
+        "message": f"Successfully imported {success_count} of {total_rows} leads.",
     }

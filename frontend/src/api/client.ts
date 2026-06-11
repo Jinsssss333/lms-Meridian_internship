@@ -88,9 +88,8 @@ apiClient.interceptors.response.use(
       }
     }
 
-    if (error.response?.status === 403) {
-      window.location.href = '/login'
-    }
+    // Note: 403 means Forbidden (not unauthorized) — do NOT log out on 403
+    // Only 401 should trigger re-authentication
 
     return Promise.reject(error)
   }

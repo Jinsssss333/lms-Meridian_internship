@@ -54,8 +54,8 @@ const DEV_INITIAL_USER = {
 }
 
 // ─── Color palettes ───────────────────────────────────────────────────────────
-const FUNNEL_COLORS  = ['#1e293b', '#334155', '#475569', '#64748b', '#94a3b8', '#cbd5e1']
-const SOURCE_COLORS  = ['#475569', '#64748b', '#06b6d4', '#10b981', '#f59e0b', '#ef4444']
+const FUNNEL_COLORS  = ['#000000', '#60646c', '#6f737b', '#8b8d98', '#b9bbc6', '#f3f3f7']
+const SOURCE_COLORS  = ['#000710', '#15191e', '#60646c', '#6f737b', '#8b8d98', '#b9bbc6']
 const CALL_OUTCOMES  = ['Answered – Interested', 'Answered – Not Interested', 'No Answer', 'Busy', 'Wrong Number', 'Callback Requested']
 
 // ─── Masking helpers ──────────────────────────────────────────────────────────

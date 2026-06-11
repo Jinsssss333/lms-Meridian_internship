@@ -75,7 +75,7 @@ export default function TopBar() {
       padding:    '0 20px',
       gap:        14,
       zIndex:     50,
-      boxShadow: 'var(--shadow-sm)'
+      boxShadow: 'none'
     }}>
 
       {/* Breadcrumb */}
@@ -258,8 +258,8 @@ export default function TopBar() {
         >
           <div style={{
             width: 26, height: 26,
-            background: 'var(--grad-primary)',
-            borderRadius: '50%',
+            background: 'var(--color-ember)',
+            borderRadius: 'var(--radius-md)',
             display: 'flex', alignItems: 'center', justifyContent: 'center',
             fontSize: 10, fontWeight: 800, color: '#fff',
           }}>

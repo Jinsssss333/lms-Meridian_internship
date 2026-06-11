@@ -36,7 +36,7 @@ export default function UsersPage() {
 
   const updateMutation = useMutation({
     mutationFn: ({ id, ...payload }: { id: string } & Partial<typeof form>) =>
-      apiClient.put(`/users/${id}`, payload),
+      apiClient.patch(`/users/${id}`, payload),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['users'] }); setEditUser(null); toast.success('User updated'); },
     onError: () => toast.error('Update failed'),
   });
@@ -49,7 +49,7 @@ export default function UsersPage() {
 
   const toggleRoutingMutation = useMutation({
     mutationFn: ({ id, eligible }: { id: string; eligible: boolean }) =>
-      apiClient.put(`/users/${id}`, { is_eligible_for_routing: eligible }),
+      apiClient.patch(`/users/${id}`, { is_eligible_for_routing: eligible }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['users'] }),
   });
 

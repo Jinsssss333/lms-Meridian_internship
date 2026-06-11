@@ -18,7 +18,7 @@ from app.config import settings
 from app.database import check_db_connection
 
 # Import all routers
-from app.routers import auth, users, teams, leads, master, contacts # , reports, webhooks, imports, pipeline_review
+from app.routers import auth, users, teams, leads, master, contacts, imports # , reports, webhooks, pipeline_review
 # from app.routers import tasks, templates #, permissions, messages
 
 
@@ -74,7 +74,7 @@ app.include_router(teams.router,           prefix=f"{API_PREFIX}/teams",        
 app.include_router(leads.router,           prefix=f"{API_PREFIX}/leads",           tags=["Leads"])
 # app.include_router(reports.router,         prefix=f"{API_PREFIX}/reports",         tags=["Reports"])
 # app.include_router(webhooks.router,        prefix=f"{API_PREFIX}/webhooks",        tags=["Webhooks"])
-# app.include_router(imports.router,         prefix=f"{API_PREFIX}/imports",         tags=["Bulk Import"])
+app.include_router(imports.router,         prefix=f"{API_PREFIX}/imports",         tags=["Bulk Import"])
 # app.include_router(pipeline_review.router, prefix=f"{API_PREFIX}/pipeline",       tags=["Pipeline Review"])
 app.include_router(master.router,      prefix=f"{API_PREFIX}/master",      tags=["Master Data"])
 app.include_router(contacts.router,    prefix=f"{API_PREFIX}/contacts",    tags=["Contacts"])

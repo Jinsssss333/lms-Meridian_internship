@@ -1,5 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import api from '../../api/client';
+import { contactsApi } from '../../api/contacts';
 
 interface Lead {
   id: string;
@@ -17,6 +18,30 @@ const ContactsPage: React.FC = () => {
   const [showAddForm, setShowAddForm] = useState(false);
   const [selectedLeads, setSelectedLeads] = useState<string[]>([]);
   const [activeTab, setActiveTab] = useState('Lead Info');
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const formData = new FormData();
+    formData.append('file', file);
+
+    try {
+      setLoading(true);
+      const result = await contactsApi.importContacts(formData);
+      alert(result?.message || 'CSV import successful!');
+      fetchLeads();
+    } catch (error: any) {
+      console.error('CSV import failed', error);
+      alert(error.response?.data?.detail || 'Failed to import CSV');
+    } finally {
+      setLoading(false);
+      if (fileInputRef.current) {
+        fileInputRef.current.value = '';
+      }
+    }
+  };
 
   // Add Form State (Massive 6-Section Form)
   const [formData, setFormData] = useState({
@@ -42,7 +67,7 @@ const ContactsPage: React.FC = () => {
     setLoading(true);
     try {
       // Actually calls the merged /leads endpoint
-      const response = await api.get('/leads/');
+      const response = await api.get('/leads');
       setLeads(response.data);
     } catch (error) {
       console.error('Failed to fetch leads', error);
@@ -63,20 +88,25 @@ const ContactsPage: React.FC = () => {
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!formData.name || !formData.mobile) {
+      alert('Contact Name and Mobile are required');
+      return;
+    }
     try {
-      // This maps to the raw ingestion payload for simplicity in this frontend
-      await api.post('/leads/ingest', {
-        name: formData.name,
-        phone: formData.mobile,
-        email: formData.email,
-        source: formData.leadSource || 'Manual Entry',
-        message: formData.remarks
+      await api.post('/contacts', {
+        contact_person: formData.name,
+        mobile: formData.mobile,
+        email: formData.email || undefined,
+        lead_status: formData.stage || 'New',
+        lead_type: 'self_sourced',
+        lead_priority: 'Medium',
       });
       setShowAddForm(false);
+      setFormData({ leadFor: '', leadSource: '', leadPriority: '', team: '', assignee: '', name: '', mobile: '', alternateMobile: '', email: '', whatsapp: '', country: '', state: '', city: '', address: '', referredBy: '', remarks: '', document: null, stage: 'New', status: 'Active' });
       fetchLeads();
-    } catch (error) {
+    } catch (error: any) {
       console.error('Failed to create lead', error);
-      alert('Error creating lead');
+      alert(error.response?.data?.detail || 'Error creating lead. Please fill Name and Mobile.');
     }
   };
 
@@ -92,9 +122,23 @@ const ContactsPage: React.FC = () => {
               Bulk Actions ({selectedLeads.length})
             </button>
           )}
+          <input 
+            type="file" 
+            accept=".csv" 
+            ref={fileInputRef} 
+            onChange={handleFileUpload} 
+            style={{ display: 'none' }} 
+          />
+          <button
+            onClick={() => fileInputRef.current?.click()}
+            className="btn btn-ghost px-4 py-2 rounded-md transition shadow-sm font-medium"
+            style={{ border: '1px solid var(--border)' }}
+          >
+            Import CSV
+          </button>
           <button
             onClick={() => setShowAddForm(!showAddForm)}
-            className="bg-indigo-600 text-white px-4 py-2 rounded-md hover:bg-indigo-700 transition shadow-sm font-medium"
+            className="btn btn-primary px-4 py-2 rounded-md transition shadow-sm font-medium"
           >
             {showAddForm ? 'Close Form' : '+ Add Contact'}
           </button>

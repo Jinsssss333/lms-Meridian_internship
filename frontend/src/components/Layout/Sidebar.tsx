@@ -6,6 +6,7 @@ import {
   RefreshCw, Send, Calendar, CheckSquare, Tag, Bookmark, Mail, MessageCircle, Globe, Target, Menu,
 } from 'lucide-react'
 import { useAuth } from '../../hooks/useAuth'
+import logo from '../../assets/logo.png'
 
 interface SidebarProps {
   collapsed: boolean
@@ -154,27 +155,21 @@ export default function Sidebar({ collapsed, onToggle }: SidebarProps) {
             }}
           >
             <div style={{
-              width: 32, height: 32,
-              background: 'var(--grad-primary)',
-              borderRadius: 9,
+              width: 44, height: 44,
               display: 'flex', alignItems: 'center', justifyContent: 'center',
-              boxShadow: 'var(--shadow-glow-sm)',
             }}>
-              <Zap size={16} color="#fff" />
+              <img src={logo} alt="Logo" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
             </div>
           </button>
         ) : (
           <>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
               <div style={{
-                width: 32, height: 32,
-                background: 'var(--grad-primary)',
-                borderRadius: 9,
+                width: 44, height: 44,
                 display: 'flex', alignItems: 'center', justifyContent: 'center',
-                boxShadow: 'var(--shadow-glow-sm)',
                 flexShrink: 0,
               }}>
-                <Zap size={16} color="#fff" />
+                <img src={logo} alt="Logo" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
               </div>
               <div>
                 <div style={{ fontWeight: 800, fontSize: 15, color: 'var(--text-primary)', letterSpacing: '-0.02em', lineHeight: 1.2 }}>
@@ -247,9 +242,9 @@ export default function Sidebar({ collapsed, onToggle }: SidebarProps) {
                     textDecoration: 'none',
                     fontSize:   13.5,
                     fontWeight: isActive ? 600 : 500,
-                    color:      isActive ? '#fff' : 'var(--text-secondary)',
-                    background: isActive ? 'var(--grad-primary)' : 'transparent',
-                    boxShadow:  isActive ? 'var(--shadow-glow-sm)' : 'none',
+                    color:      isActive ? 'var(--color-ember)' : 'var(--text-secondary)',
+                    background: isActive ? 'var(--color-fog)' : 'transparent',
+                    boxShadow:  'none',
                     transition: 'all 0.18s ease',
                     justifyContent: collapsed ? 'center' : 'flex-start',
                   })}
@@ -267,7 +262,7 @@ export default function Sidebar({ collapsed, onToggle }: SidebarProps) {
                         <div style={{
                           marginLeft: 'auto',
                           width: 5, height: 5, borderRadius: '50%',
-                          background: 'rgba(255,255,255,0.6)',
+                          background: 'var(--color-ember)',
                           flexShrink: 0,
                         }} />
                       )}
@@ -294,8 +289,8 @@ export default function Sidebar({ collapsed, onToggle }: SidebarProps) {
             textDecoration: 'none',
             fontSize:   13.5,
             fontWeight: isActive ? 600 : 500,
-            color:      isActive ? '#fff' : 'var(--text-secondary)',
-            background: isActive ? 'var(--grad-primary)' : 'transparent',
+            color:      isActive ? 'var(--color-ember)' : 'var(--text-secondary)',
+            background: isActive ? 'var(--color-fog)' : 'transparent',
             transition: 'all 0.18s ease',
             justifyContent: collapsed ? 'center' : 'flex-start',
           })}
@@ -324,7 +319,7 @@ export default function Sidebar({ collapsed, onToggle }: SidebarProps) {
           {/* Avatar */}
           <div style={{
             width: 30, height: 30,
-            background: 'var(--grad-primary)',
+            background: 'var(--color-abyss)',
             borderRadius: '50%',
             display: 'flex', alignItems: 'center', justifyContent: 'center',
             fontSize: 11, fontWeight: 800, color: '#fff',

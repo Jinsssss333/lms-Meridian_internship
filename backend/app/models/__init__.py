@@ -113,6 +113,7 @@ class UserStatusEnum(str, enum.Enum):
     ACTIVE = "Active"
     INACTIVE = "Inactive"
     ON_LEAVE = "OnLeave"
+    TERMINATED = "Terminated"
 
 class ScopeEnum(str, enum.Enum):
     OWN = "own"

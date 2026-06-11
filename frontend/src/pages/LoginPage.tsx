@@ -4,6 +4,7 @@ import { Eye, EyeOff, AlertCircle, ArrowRight, ArrowLeft, Mail, Lock, KeyRound }
 import { useAuth } from '../hooks/useAuth'
 import { authApi } from '../api/auth'
 import toast from 'react-hot-toast'
+import logo from '../assets/logo.png'
 
 type Mode = 'login' | 'forgot' | 'reset'
 
@@ -88,30 +89,16 @@ export default function LoginPage() {
         position: 'relative',
         overflow: 'hidden',
       }}>
-        {/* Mesh gradient background */}
-        <div style={{
-          position: 'absolute', inset: 0,
-          background: `
-            radial-gradient(ellipse 80% 60% at 20% 30%, rgba(99,102,241,0.08) 0%, transparent 60%),
-            radial-gradient(ellipse 60% 50% at 80% 80%, rgba(139,92,246,0.05) 0%, transparent 60%),
-            radial-gradient(ellipse 50% 40% at 50% 10%, rgba(6,182,212,0.04) 0%, transparent 60%)
-          `,
-          pointerEvents: 'none',
-        }} />
+        {/* Mesh gradient background removed for clinical styling */}
 
         {/* Logo */}
         <div style={{ position: 'relative', zIndex: 1 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
             <div style={{
-              width: 44, height: 44,
-              background: 'var(--grad-primary)',
-              borderRadius: 12,
+              width: 64, height: 64,
               display: 'flex', alignItems: 'center', justifyContent: 'center',
-              boxShadow: 'var(--shadow-glow-sm)',
             }}>
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
-                <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" fill="white" strokeWidth="0"/>
-              </svg>
+              <img src={logo} alt="Logo" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
             </div>
             <div>
               <div style={{ fontSize: 18, fontWeight: 800, color: 'var(--text-primary)', letterSpacing: '-0.02em' }}>
@@ -128,12 +115,12 @@ export default function LoginPage() {
         <div style={{ position: 'relative', zIndex: 1 }}>
           <div style={{
             fontSize: 11, fontWeight: 700,
-            color: 'var(--accent-primary)',
+            color: 'var(--color-ink)',
             letterSpacing: '0.12em', textTransform: 'uppercase',
             marginBottom: 16,
             display: 'flex', alignItems: 'center', gap: 8,
           }}>
-            <span style={{ width: 24, height: 1, background: 'var(--accent-primary)', display: 'inline-block' }} />
+            <span style={{ width: 24, height: 1, background: 'var(--color-ink)', display: 'inline-block' }} />
             Lead Management System
           </div>
           <h1 style={{
@@ -143,10 +130,7 @@ export default function LoginPage() {
             marginBottom: 20,
           }}>
             Convert more<br />
-            <span style={{
-              background: 'var(--grad-primary)',
-              WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', backgroundClip: 'text',
-            }}>
+            <span style={{ color: 'var(--color-ember)' }}>
               leads to deals
             </span>
           </h1>
@@ -200,9 +184,8 @@ export default function LoginPage() {
         justifyContent: 'center',
         padding: '40px 48px',
         background: 'var(--bg-surface)',
-        borderLeft: '1px solid var(--border)',
         position: 'relative',
-        boxShadow: '-10px 0 30px rgba(0,0,0,0.02)',
+        boxShadow: 'none',
       }}>
         <div style={{ width: '100%', maxWidth: 400 }} className="animate-fade-in">
 
@@ -293,7 +276,7 @@ export default function LoginPage() {
                         onClick={() => setMode('forgot')}
                         style={{
                           background: 'none', border: 'none',
-                          color: 'var(--accent-primary)', fontSize: 12,
+                          color: 'var(--color-ember)', fontSize: 12,
                           cursor: 'pointer', fontWeight: 600,
                         }}
                       >
@@ -353,11 +336,11 @@ export default function LoginPage() {
                 style={{
                   marginTop: 8,
                   height: 48, fontSize: 15, fontWeight: 700,
-                  background: loading ? 'rgba(99,102,241,0.5)' : 'var(--grad-primary)',
+                  background: loading ? 'var(--color-mist)' : 'var(--color-ember)',
                   color: '#fff', border: 'none', borderRadius: 12,
                   cursor: loading ? 'not-allowed' : 'pointer',
                   display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
-                  boxShadow: loading ? 'none' : 'var(--shadow-glow-sm)',
+                  boxShadow: 'none',
                   transition: 'all 0.2s',
                   letterSpacing: '-0.01em',
                 }}

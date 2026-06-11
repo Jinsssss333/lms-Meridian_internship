@@ -62,29 +62,18 @@ export default function StatCard({
       cursor: 'default',
     }}
     onMouseEnter={e => {
-      (e.currentTarget as HTMLDivElement).style.transform = 'translateY(-2px)'
-      ;(e.currentTarget as HTMLDivElement).style.boxShadow = `0 8px 32px rgba(0,0,0,0.4), 0 0 0 1px ${borderColor}`
+      (e.currentTarget as HTMLDivElement).style.borderColor = 'var(--color-ink)'
     }}
     onMouseLeave={e => {
-      (e.currentTarget as HTMLDivElement).style.transform = 'translateY(0)'
-      ;(e.currentTarget as HTMLDivElement).style.boxShadow = 'none'
+      (e.currentTarget as HTMLDivElement).style.borderColor = borderColor
     }}
     >
-      {/* Glow layer */}
-      {highlight && (
-        <div style={{
-          position: 'absolute', inset: 0,
-          background: glowBg,
-          pointerEvents: 'none',
-        }} />
-      )}
-
-      {/* Left accent bar */}
+      {/* Left accent bar (simplified to solid color) */}
       <div style={{
         position: 'absolute', left: 0, top: '20%', bottom: '20%',
         width: 3, borderRadius: '0 3px 3px 0',
-        background: gradient ?? `linear-gradient(180deg, ${accentColor}, ${accentColor}60)`,
-        opacity: 0.8,
+        background: 'var(--color-ember)',
+        opacity: highlight ? 1 : 0.5,
       }} />
 
       {/* Header */}
@@ -100,11 +89,12 @@ export default function StatCard({
         {icon && (
           <div style={{
             width: 34, height: 34,
-            background: gradient ?? 'var(--grad-primary)',
-            borderRadius: 9,
+            background: 'var(--bg-input)',
+            borderRadius: 'var(--radius-md)',
             display: 'flex', alignItems: 'center', justifyContent: 'center',
-            boxShadow: `0 4px 14px rgba(0,0,0,0.35)`,
             flexShrink: 0,
+            border: '1px solid var(--border)',
+            color: 'var(--text-primary)',
           }}>
             {icon}
           </div>
@@ -116,10 +106,7 @@ export default function StatCard({
         fontSize: 34,
         fontWeight: 800,
         letterSpacing: '-0.04em',
-        background: gradient ?? 'var(--grad-primary)',
-        WebkitBackgroundClip: 'text',
-        WebkitTextFillColor: 'transparent',
-        backgroundClip: 'text',
+        color: 'var(--text-primary)',
         lineHeight: 1,
         marginBottom: 10,
       }}>
