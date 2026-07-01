@@ -15,7 +15,7 @@ Robust API and UI-level isolation tailored for different organizational tiers:
 - **Admin**: Full system configuration, user provisioning, and destructive overrides.
 - **Manager**: Cross-team visibility, SLA breach monitoring, and bulk re-assignment.
 - **Team Lead (TL)**: Isolated view of their specific team's performance and pipeline.
-- **Sales Executive**: Focused, distraction-free view restricted only to assigned leads
+- **Sales Executive**: Focused, distraction-free view restricted only to assigned leads.
 
 ### 3. Glassmorphic React UI
 A complete frontend overhaul leveraging modern web design principles:
